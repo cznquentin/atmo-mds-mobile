@@ -1,3 +1,10 @@
+import { IBMPlexMono_500Medium, IBMPlexMono_600SemiBold } from '@expo-google-fonts/ibm-plex-mono';
+import {
+  IBMPlexSans_400Regular,
+  IBMPlexSans_500Medium,
+  IBMPlexSans_600SemiBold,
+} from '@expo-google-fonts/ibm-plex-sans';
+import { useFonts } from 'expo-font';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
@@ -13,6 +20,17 @@ const usePiece = MQTT_URL ? usePieceMqtt : API_URL ? usePieceApi : usePieceFacti
 
 export default function App() {
   const piece = usePiece();
+  // Polices embarquées dans l'app (pas de réseau) : le chargement est quasi immédiat.
+  // En cas d'erreur, on affiche quand même l'écran avec la police système.
+  const [policesChargees, erreurPolices] = useFonts({
+    IBMPlexSans_400Regular,
+    IBMPlexSans_500Medium,
+    IBMPlexSans_600SemiBold,
+    IBMPlexMono_500Medium,
+    IBMPlexMono_600SemiBold,
+  });
+
+  if (!policesChargees && !erreurPolices) return null;
 
   return (
     <SafeAreaProvider>

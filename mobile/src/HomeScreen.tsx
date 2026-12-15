@@ -4,21 +4,25 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { SEUIL_FROID, SEUIL_HUMIDITE, SEUIL_TEMPERATURE } from './config';
 import { GraphiqueTemperature, useHistorique } from './GraphiqueTemperature';
 import { PieceIsometrique } from './PieceIsometrique';
-import type { Piece } from './types';
+import { COULEURS, ESPACE, POLICES, RAYON, TYPO } from './theme';
+import type { Mesures, Piece } from './types';
 
-const COULEURS = {
-  fond: '#F2F5F4',
-  carte: '#FFFFFF',
-  texte: '#17211F',
-  texteDiscret: '#5A6865',
-  accent: '#0B6E5F',
-  alerte: '#B3261E',
-  alerteFond: '#FBE9E7',
-  froid: '#1565C0',
-  froidFond: '#E3F0FC',
-  desactive: '#C9D1CF',
-  bordure: '#DDE3E1',
-};
+// ---------- Verdict : ce que l'on veut savoir en premier en ouvrant l'app ----------
+
+type Verdict = { texte: string; couleur: string };
+
+function verdict(mesures: Mesures | null): Verdict {
+  if (mesures === null) return { texte: 'En attente de mesures', couleur: COULEURS.desactive };
+  const chaud = mesures.temperature >= SEUIL_TEMPERATURE;
+  const froid = mesures.temperature < SEUIL_FROID;
+  const humide = mesures.humidite >= SEUIL_HUMIDITE;
+  if (chaud) return { texte: humide ? 'Trop chaud et humide' : 'Trop chaud', couleur: COULEURS.chaud };
+  if (froid) return { texte: humide ? 'Trop froid et humide' : 'Trop froid', couleur: COULEURS.froid };
+  if (humide) return { texte: 'Trop humide', couleur: COULEURS.humide };
+  return { texte: 'Confortable', couleur: COULEURS.confort };
+}
+
+// ---------- Mesure ----------
 
 type MesureProps = {
   libelle: string;
@@ -30,44 +34,58 @@ type MesureProps = {
   messageBas?: string;
 };
 
-function CarteMesure({ libelle, valeur, unite, seuil, messageAlerte, seuilBas, messageBas }: MesureProps) {
+function Mesure({ libelle, valeur, unite, seuil, messageAlerte, seuilBas, messageBas }: MesureProps) {
   const haut = valeur !== null && valeur >= seuil;
   const bas = valeur !== null && seuilBas !== undefined && valeur < seuilBas;
-  const ton = haut ? styles.texteAlerte : bas ? styles.texteFroid : null;
+  const couleur = haut ? COULEURS.chaud : bas ? COULEURS.froid : COULEURS.encre;
+  const fondEtiquette = haut ? COULEURS.chaudFond : bas ? COULEURS.froidFond : COULEURS.surfaceCreuse;
+  const etiquette = haut
+    ? messageAlerte
+    : bas
+      ? messageBas
+      : seuilBas === undefined
+        ? `Seuil ${seuil} ${unite}`
+        : `Confort ${seuilBas}–${seuil} ${unite}`;
+
   return (
-    <View style={[styles.carte, styles.carteMesure, haut && styles.carteAlerte, bas && styles.carteFroid]}>
-      <Text style={styles.libelle}>{libelle}</Text>
-      <Text style={[styles.valeur, ton]}>
+    <View style={styles.mesure}>
+      <Text style={TYPO.etiquette}>{libelle}</Text>
+      <Text style={[TYPO.valeur, { color: couleur }]}>
         {valeur === null ? '—' : valeur.toFixed(1)}
         <Text style={styles.unite}> {unite}</Text>
       </Text>
-      <Text style={[styles.detail, ton]}>
-        {haut
-          ? messageAlerte
-          : bas
-            ? messageBas
-            : seuilBas === undefined
-              ? `Seuil : ${seuil} ${unite}`
-              : `Confort : ${seuilBas}–${seuil} ${unite}`}
-      </Text>
+      <View style={[styles.repere, { backgroundColor: fondEtiquette }]}>
+        <Text style={[styles.repereTexte, (haut || bas) && { color: couleur }]}>{etiquette}</Text>
+      </View>
     </View>
   );
 }
 
+// ---------- Commande ----------
+
 type CommandeProps = {
   nom: string;
   etat: string;
+  actif: boolean | null; // null : état inconnu
   action: string;
   desactive: boolean;
   onPress: () => void;
 };
 
-function LigneCommande({ nom, etat, action, desactive, onPress }: CommandeProps) {
+function LigneCommande({ nom, etat, actif, action, desactive, onPress }: CommandeProps) {
   return (
     <View style={styles.ligne}>
-      <View>
-        <Text style={styles.nom}>{nom}</Text>
-        <Text style={styles.detail}>{etat}</Text>
+      <View style={styles.ligneTexte}>
+        <Text style={TYPO.nom}>{nom}</Text>
+        <View style={styles.etat}>
+          <View
+            style={[
+              styles.voyant,
+              { backgroundColor: actif ? COULEURS.accent : actif === false ? COULEURS.discret : COULEURS.desactive },
+            ]}
+          />
+          <Text style={[TYPO.detail, actif && styles.etatActif]}>{etat}</Text>
+        </View>
       </View>
       <Pressable
         accessibilityRole="button"
@@ -75,17 +93,15 @@ function LigneCommande({ nom, etat, action, desactive, onPress }: CommandeProps)
         accessibilityState={{ disabled: desactive }}
         disabled={desactive}
         onPress={onPress}
-        style={({ pressed }) => [
-          styles.bouton,
-          desactive && styles.boutonDesactive,
-          pressed && styles.boutonPresse,
-        ]}
+        style={({ pressed }) => [styles.bouton, desactive && styles.boutonDesactive, pressed && styles.boutonPresse]}
       >
         <Text style={[styles.boutonTexte, desactive && styles.boutonTexteDesactive]}>{action}</Text>
       </Pressable>
     </View>
   );
 }
+
+// ---------- Écran ----------
 
 export function HomeScreen({ piece }: { piece: Piece }) {
   const { mesures, recuA, etat } = piece;
@@ -108,19 +124,28 @@ export function HomeScreen({ piece }: { piece: Piece }) {
   const sousTitre =
     prefixe +
     (recuA ? `dernière mesure à ${recuA.toLocaleTimeString('fr-FR')}` : 'En attente de la première mesure');
+  const { texte: texteVerdict, couleur: couleurVerdict } = verdict(mesures);
 
   return (
     <SafeAreaView style={styles.ecran}>
       <ScrollView contentContainerStyle={styles.contenu}>
-        <Text style={styles.titre}>Confort de la pièce</Text>
-        <Text style={styles.detail}>{sousTitre}</Text>
+        <View style={styles.entete}>
+          <Text style={TYPO.etiquette}>Confort de la pièce</Text>
+          <View style={styles.verdict}>
+            <View style={[styles.voyantVerdict, { backgroundColor: couleurVerdict }]} />
+            <Text style={[TYPO.titre, styles.verdictTexte]} accessibilityRole="header">
+              {texteVerdict}
+            </Text>
+          </View>
+          <Text style={TYPO.detail}>{sousTitre}</Text>
+        </View>
 
-        <View style={[styles.carte, styles.carteVue]}>
+        <View style={styles.panneauVue}>
           <PieceIsometrique mesures={mesures} etat={etat} />
         </View>
 
-        <View style={styles.mesures}>
-          <CarteMesure
+        <View style={[styles.panneau, styles.mesures]}>
+          <Mesure
             libelle="Température"
             valeur={mesures?.temperature ?? null}
             unite="°C"
@@ -129,7 +154,8 @@ export function HomeScreen({ piece }: { piece: Piece }) {
             seuilBas={SEUIL_FROID}
             messageBas="Trop froid"
           />
-          <CarteMesure
+          <View style={styles.separateurVertical} />
+          <Mesure
             libelle="Humidité"
             valeur={mesures?.humidite ?? null}
             unite="%"
@@ -138,64 +164,75 @@ export function HomeScreen({ piece }: { piece: Piece }) {
           />
         </View>
 
-        <View style={styles.carte}>
-          <Text style={[styles.nom, styles.titreCarte]}>Température et équipements</Text>
-          <GraphiqueTemperature points={historique} />
+        <View style={styles.section}>
+          <Text style={TYPO.etiquette}>Historique</Text>
+          <View style={styles.panneau}>
+            <GraphiqueTemperature points={historique} />
+          </View>
         </View>
 
-        <View style={styles.carte}>
-          <View style={styles.ligne}>
-            <View style={styles.texteMode}>
-              <Text style={styles.nom}>Mode auto</Text>
-              <Text style={styles.detail}>
-                {etat === null
-                  ? "État de l'objet inconnu"
-                  : auto
-                    ? "L'objet pilote fenêtre, VMC et chauffage"
-                    : 'Vous pilotez fenêtre, VMC et chauffage'}
-              </Text>
+        <View style={styles.section}>
+          <Text style={TYPO.etiquette}>Commandes</Text>
+          <View style={styles.panneau}>
+            <View style={styles.ligne}>
+              <View style={styles.ligneTexte}>
+                <Text style={TYPO.nom}>Mode auto</Text>
+                <Text style={TYPO.detail}>
+                  {etat === null
+                    ? "État de l'objet inconnu"
+                    : auto
+                      ? "L'objet pilote fenêtre, VMC et chauffage"
+                      : 'Vous pilotez fenêtre, VMC et chauffage'}
+                </Text>
+              </View>
+              <Switch
+                accessibilityLabel="Mode auto"
+                value={auto}
+                disabled={injoignable}
+                onValueChange={(actif) => piece.changerMode(actif ? 'auto' : 'manuel')}
+                trackColor={{ true: COULEURS.accent, false: COULEURS.desactive }}
+                thumbColor={COULEURS.surface}
+                // react-native-web colore le curseur actif à part (vert par défaut).
+                {...({ activeThumbColor: COULEURS.surface } as object)}
+              />
             </View>
-            <Switch
-              accessibilityLabel="Mode auto"
-              value={auto}
-              disabled={injoignable}
-              onValueChange={(actif) => piece.changerMode(actif ? 'auto' : 'manuel')}
-              trackColor={{ true: COULEURS.accent, false: COULEURS.desactive }}
+            <View style={styles.separateur} />
+            <LigneCommande
+              nom="Fenêtre"
+              etat={etat ? (fenetreOuverte ? 'Ouverte' : 'Fermée') : 'Inconnu'}
+              actif={etat ? fenetreOuverte : null}
+              action={fenetreOuverte ? 'Fermer' : 'Ouvrir'}
+              desactive={commandesBloquees}
+              onPress={() => piece.commanderFenetre(fenetreOuverte ? 'fermer' : 'ouvrir')}
+            />
+            <View style={styles.separateur} />
+            <LigneCommande
+              nom="VMC"
+              etat={etat ? (vmcAllumee ? 'Allumée' : 'Coupée') : 'Inconnu'}
+              actif={etat ? vmcAllumee : null}
+              action={vmcAllumee ? 'Couper' : 'Allumer'}
+              desactive={commandesBloquees}
+              onPress={() => piece.commanderVmc(vmcAllumee ? 'couper' : 'allumer')}
+            />
+            <View style={styles.separateur} />
+            <LigneCommande
+              nom="Chauffage"
+              etat={
+                !etat
+                  ? 'Inconnu'
+                  : chauffageAllume
+                    ? 'Allumé'
+                    : fenetreOuverte
+                      ? 'Coupé : fenêtre ouverte'
+                      : 'Éteint'
+              }
+              actif={etat ? chauffageAllume : null}
+              action={chauffageAllume ? 'Éteindre' : 'Allumer'}
+              // On ne chauffe pas fenêtre ouverte (l'éteindre reste possible).
+              desactive={commandesBloquees || (fenetreOuverte && !chauffageAllume)}
+              onPress={() => piece.commanderChauffage(chauffageAllume ? 'eteindre' : 'allumer')}
             />
           </View>
-          <View style={styles.separateur} />
-          <LigneCommande
-            nom="Fenêtre"
-            etat={etat ? (fenetreOuverte ? 'Ouverte' : 'Fermée') : 'Inconnu'}
-            action={fenetreOuverte ? 'Fermer' : 'Ouvrir'}
-            desactive={commandesBloquees}
-            onPress={() => piece.commanderFenetre(fenetreOuverte ? 'fermer' : 'ouvrir')}
-          />
-          <View style={styles.separateur} />
-          <LigneCommande
-            nom="VMC"
-            etat={etat ? (vmcAllumee ? 'Allumée' : 'Coupée') : 'Inconnu'}
-            action={vmcAllumee ? 'Couper' : 'Allumer'}
-            desactive={commandesBloquees}
-            onPress={() => piece.commanderVmc(vmcAllumee ? 'couper' : 'allumer')}
-          />
-          <View style={styles.separateur} />
-          <LigneCommande
-            nom="Chauffage"
-            etat={
-              !etat
-                ? 'Inconnu'
-                : chauffageAllume
-                  ? 'Allumé'
-                  : fenetreOuverte
-                    ? 'Coupé : fenêtre ouverte'
-                    : 'Éteint'
-            }
-            action={chauffageAllume ? 'Éteindre' : 'Allumer'}
-            // On ne chauffe pas fenêtre ouverte (l'éteindre reste possible).
-            desactive={commandesBloquees || (fenetreOuverte && !chauffageAllume)}
-            onPress={() => piece.commanderChauffage(chauffageAllume ? 'eteindre' : 'allumer')}
-          />
         </View>
       </ScrollView>
     </SafeAreaView>
@@ -204,53 +241,50 @@ export function HomeScreen({ piece }: { piece: Piece }) {
 
 const styles = StyleSheet.create({
   ecran: { flex: 1, backgroundColor: COULEURS.fond },
-  contenu: { padding: 16, gap: 16 },
-  titre: { fontSize: 28, fontWeight: '700', color: COULEURS.texte },
-  mesures: { flexDirection: 'row', gap: 12 },
-  carte: {
-    backgroundColor: COULEURS.carte,
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: COULEURS.bordure,
-    padding: 16,
-  },
-  carteMesure: { flex: 1, gap: 4 },
-  carteVue: { padding: 8 },
-  carteAlerte: { backgroundColor: COULEURS.alerteFond, borderColor: COULEURS.alerte },
-  libelle: { fontSize: 14, fontWeight: '600', color: COULEURS.texteDiscret },
-  valeur: {
-    fontSize: 36,
-    fontWeight: '700',
-    color: COULEURS.texte,
-    fontVariant: ['tabular-nums'],
-  },
-  unite: { fontSize: 18, fontWeight: '500' },
-  detail: { fontSize: 13, color: COULEURS.texteDiscret },
-  texteAlerte: { color: COULEURS.alerte },
-  carteFroid: { backgroundColor: COULEURS.froidFond, borderColor: COULEURS.froid },
-  texteFroid: { color: COULEURS.froid },
+  contenu: { padding: ESPACE.l, paddingBottom: ESPACE.xl, gap: ESPACE.l },
+
+  entete: { gap: ESPACE.xs, paddingTop: ESPACE.s },
+  verdict: { flexDirection: 'row', alignItems: 'center', gap: ESPACE.s },
+  voyantVerdict: { width: 12, height: 12, borderRadius: RAYON.s },
+  verdictTexte: { flexShrink: 1 },
+
+  panneau: { backgroundColor: COULEURS.surface, borderRadius: RAYON.l, padding: ESPACE.l },
+  panneauVue: { backgroundColor: COULEURS.surface, borderRadius: RAYON.l, padding: ESPACE.s, overflow: 'hidden' },
+  section: { gap: ESPACE.s },
+
+  mesures: { flexDirection: 'row', alignItems: 'stretch', gap: ESPACE.l },
+  mesure: { flex: 1, gap: ESPACE.xs, alignItems: 'flex-start' },
+  unite: { fontFamily: POLICES.texteMoyen, fontSize: 16, letterSpacing: 0, color: COULEURS.discret },
+  repere: { borderRadius: RAYON.s, paddingHorizontal: ESPACE.s, paddingVertical: 2 },
+  repereTexte: { fontFamily: POLICES.texteMoyen, fontSize: 12, color: COULEURS.discret },
+  separateurVertical: { width: 1, backgroundColor: COULEURS.trait },
+
   ligne: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    gap: 12,
+    gap: ESPACE.m,
     minHeight: 48,
   },
-  texteMode: { flex: 1 },
-  titreCarte: { marginBottom: 8 },
-  nom: { fontSize: 16, fontWeight: '600', color: COULEURS.texte },
-  separateur: { height: 1, backgroundColor: COULEURS.bordure, marginVertical: 12 },
+  ligneTexte: { flex: 1, gap: 2 },
+  etat: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  etatActif: { color: COULEURS.encre },
+  voyant: { width: 8, height: 8, borderRadius: 4 },
+  separateur: { height: 1, backgroundColor: COULEURS.trait, marginVertical: ESPACE.m },
+
   bouton: {
     minWidth: 96,
     minHeight: 44,
-    paddingHorizontal: 16,
+    paddingHorizontal: ESPACE.l,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 10,
-    backgroundColor: COULEURS.accent,
+    borderRadius: RAYON.m,
+    borderWidth: 1.5,
+    borderColor: COULEURS.encre,
+    backgroundColor: COULEURS.surface,
   },
-  boutonPresse: { opacity: 0.8 },
-  boutonDesactive: { backgroundColor: COULEURS.desactive },
-  boutonTexte: { fontSize: 15, fontWeight: '600', color: '#FFFFFF' },
-  boutonTexteDesactive: { color: COULEURS.texteDiscret },
+  boutonPresse: { backgroundColor: COULEURS.surfaceCreuse },
+  boutonDesactive: { borderColor: COULEURS.trait, backgroundColor: COULEURS.surfaceCreuse },
+  boutonTexte: { fontFamily: POLICES.texteGras, fontSize: 15, color: COULEURS.encre },
+  boutonTexteDesactive: { color: COULEURS.discret },
 });

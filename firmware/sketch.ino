@@ -223,7 +223,7 @@ void setup() {
   servoFenetre.attach(PIN_SERVO);
   appliquerFenetre(false);
   appliquerVmc(false);
-
+  appliquerChauffage(false);
   connecterWifi();
 
   // TODO chapitre 6 (sécurité) : remplacer setInsecure() par reseau.setCACert(<ISRG Root X1>)
