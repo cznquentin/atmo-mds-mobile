@@ -1,71 +1,105 @@
-# Firmware : simulation Wokwi
+# Firmware ESP32 — Confort d'une pièce
 
-Responsable : Keyrhan.
+Firmware de l'objet connecté du projet AtmoMDS. Un ESP32 mesure la température et l'humidité d'une pièce, pilote une fenêtre, une VMC et un chauffage, et échange avec l'application mobile via MQTT.
 
-ESP32 avec un capteur DHT22, un servomoteur pour la fenêtre et un relais avec une LED pour la VMC. Les topics et les formats de message sont définis dans le [contrat MQTT](../docs/contrat-mqtt.md).
+Le firmware est conçu pour la simulation sur [Velxio](https://github.com/davidmonterocrespo24/velxio) et [Wokwi](https://wokwi.com).
 
-## Fonctionnement
+**Mainteneur :** Keyrhan
 
-- Lecture du DHT22 toutes les 2 s, lissage par moyenne glissante sur 5 échantillons, publication périodique sur `piece/mesures`.
-- **Mode auto** (par défaut) : humidité > 70 % → VMC allumée (coupée sous 60 %), température > 28 °C → fenêtre ouverte (fermée sous 26 °C). Les seuils sont des constantes en haut de `sketch.ino`.
-- **Mode manuel** : les commandes de l'app sont appliquées. En mode auto, elles sont ignorées.
-- L'état est publié en retain sur `piece/etat`, et un Last Will publie `hors_ligne` sur `piece/objet/statut` si l'objet disparaît.
+## Fonctionnalités
 
-## Câblage
+- Mesure température / humidité (DHT22) toutes les 2 s, lissée par moyenne glissante sur 5 échantillons.
+- Publication des mesures toutes les 10 s.
+- Régulation automatique avec hystérésis, ou pilotage manuel depuis l'application.
+- État des actionneurs publié en retain ; présence de l'objet signalée par Last Will.
+- Reconnexion WiFi et MQTT non bloquante : la régulation continue sans réseau.
+- MQTT sur TLS avec vérification du certificat du broker et authentification.
 
-| Composant | Broche ESP32 |
-| --- | --- |
-| DHT22 (données) | GPIO 15 |
-| Servomoteur (fenêtre) | GPIO 18 |
-| Relais (bobine), qui commande la LED de la VMC | GPIO 26 |
+## Matériel
 
-## Fichiers attendus
-
-| Fichier | Rôle |
-| --- | --- |
-| `sketch.ino` | Code de l'ESP32 |
-| `diagram.json` | Montage Wokwi |
-| `libraries.txt` | Bibliothèques utilisées |
-| `secrets.example.h` | Modèle des identifiants, sans vraies valeurs |
-
-Bibliothèques : `PubSubClient`, `ArduinoJson` (version 7), `DHT sensor library`, `Adafruit Unified Sensor`, `ESP32Servo`.
-
-## Lancer la simulation
-
-À compléter : lien du projet Wokwi.
-
-1. Créer un projet **ESP32 DevKit V1** (Arduino C++) sur Wokwi.
-2. Coller `sketch.ino` et `diagram.json`, ajouter `libraries.txt`.
-3. Créer `secrets.h` à partir du modèle (voir plus bas).
-4. Lancer la simulation. Le moniteur série doit afficher `MQTT... ok`.
-
-Le WiFi simulé de Wokwi s'appelle `Wokwi-GUEST`. Sur un autre simulateur (Velxio, par exemple), le câblage et le réseau WiFi peuvent différer.
-
-## Broker
-
-| Cas | Hôte | Port |
+| Composant | Rôle | Broche |
 | --- | --- | --- |
-| Tests avec un broker public | `broker.hivemq.com` | 1883, sans TLS, préfixe de topics unique obligatoire |
-| Broker HiveMQ en local dans Docker | IP du conteneur | 1883 |
-| Cluster HiveMQ Cloud (version finale) | adresse fournie par Raphaël | 8883, TLS |
+| DHT22 | Température et humidité | GPIO 15 |
+| Servomoteur | Fenêtre (0° fermée, 90° ouverte) | GPIO 18 |
+| Relais + LED RGB (vert) | VMC | GPIO 26 |
+| Relais + LED RGB (rouge) | Chauffage | GPIO 27 |
 
-`localhost` ne fonctionne pas dans un simulateur : il désigne le simulateur lui-même et pas ton ordinateur.
+Le montage complet est décrit dans [`diagram.json`](diagram.json).
 
-## Secrets
+## Régulation automatique
 
-Copier `secrets.example.h` en `secrets.h` et le remplir. `secrets.h` est ignoré par Git.
+| Actionneur | Activation | Désactivation |
+| --- | --- | --- |
+| Fenêtre | T > 28 °C | T < 26 °C |
+| VMC | HR > 70 % | HR < 60 % |
+| Chauffage | T < 18 °C | T > 19 °C |
 
-Un projet Wokwi partagé par lien montre ses fichiers : vérifier comment fournir le mot de passe sans l'y exposer avant d'utiliser le vrai compte.
+Les seuils sont définis en tête de [`sketch.ino`](sketch.ino). En mode manuel, la régulation est suspendue et les commandes de l'application sont appliquées ; en mode auto, elles sont ignorées.
 
-## Tester
+## Interface MQTT
 
-1. Se connecter au broker avec un client MQTT (client web de HiveMQ, MQTTX) et s'abonner à `piece/#`, avec le préfixe si le broker est public.
-2. Vérifier la réception de `piece/mesures`, `piece/etat` et `piece/objet/statut`.
-3. Changer la température ou l'humidité du DHT22 dans le simulateur et vérifier que le servo et la LED réagissent en mode auto.
-4. Publier `{"mode":"manuel"}` sur `piece/mode`, puis une commande sur `piece/fenetre/commande` ou `piece/vmc/commande`.
+La référence est le [contrat MQTT](../docs/contrat-mqtt.md). Identifiant client : `objet-esp32`.
+
+| Topic | Sens | QoS | Retain | Contenu |
+| --- | --- | --- | --- | --- |
+| `piece/mesures` | publié | 0 | non | `{"temperature": 23.4, "humidite": 51.2}` |
+| `piece/etat` | publié | 0 | oui | `{"fenetre": "fermee", "vmc": "coupee", "chauffage": "eteint", "mode": "auto"}` |
+| `piece/objet/statut` | publié (Last Will) | 0 (Will : 1) | oui | `en_ligne` \| `hors_ligne` |
+| `piece/mode` | souscrit | 1 | oui | `auto` \| `manuel` |
+| `piece/fenetre/commande` | souscrit | 1 | non | `ouvrir` \| `fermer` |
+| `piece/vmc/commande` | souscrit | 1 | non | `allumer` \| `couper` |
+| `piece/chauffage/commande` | souscrit | 1 | non | `allumer` \| `eteindre` |
+
+Les commandes sont en texte brut. Tout contenu inconnu ou de plus de 16 caractères est ignoré.
+
+## Configuration
+
+La configuration réseau est lue depuis `secrets.h`, exclu du dépôt. Partir du modèle :
+
+```sh
+cp secrets.example.h secrets.h
+```
+
+| Macro | Description | Défaut |
+| --- | --- | --- |
+| `WIFI_SSID` / `WIFI_PASSWORD` | Réseau WiFi | `Wokwi-GUEST`, sans mot de passe |
+| `MQTT_TLS` | `1` : TLS avec vérification du certificat, `0` : MQTT en clair | `1` |
+| `MQTT_HOST` / `MQTT_PORT` | Adresse du broker | — |
+| `MQTT_USER` / `MQTT_PASS` | Identifiants MQTT (optionnels si le broker est anonyme) | — |
+| `MQTT_CA_CERT` | Certificat de l'autorité du broker (PEM), requis si `MQTT_TLS 1` ; celui d'EMQX est fourni dans le modèle | — |
+
+Le mode `MQTT_TLS 0` est réservé aux tests sur un broker local.
+
+## Simulation
+
+Bibliothèques requises (voir [`libraries.txt`](libraries.txt)) : PubSubClient, ArduinoJson 7, DHT sensor library, Adafruit Unified Sensor, ESP32Servo.
+
+### Velxio
+
+- Carte : ESP32 DevKit C V4.
+- Bibliothèques à installer via le Library Manager.
+- Le SSID `Wokwi-GUEST` est remplacé automatiquement par `Velxio-GUEST` à la compilation.
+- En instance locale (Docker), un broker exécuté sur l'hôte est joignable via la passerelle Docker `172.17.0.1`.
+
+### Wokwi
+
+- Carte : ESP32. Dans `diagram.json`, remplacer le type `board-velxio-esp32-devkit-c-v4` par `board-esp32-devkit-c-v4`.
+- Bibliothèques installées automatiquement depuis `libraries.txt`.
+- Le réseau `Wokwi-GUEST` ne donne accès qu'à Internet : utiliser un broker accessible publiquement.
+
+## Structure
+
+```
+firmware/
+├── sketch.ino          # Code de l'ESP32
+├── diagram.json        # Montage du circuit
+├── libraries.txt       # Dépendances Arduino
+├── secrets.example.h   # Modèle de configuration
+└── wokwi-project.txt   # Métadonnées d'export Velxio
+```
 
 ## Limites connues
 
-- La bobine du relais est commandée directement par une broche de l'ESP32 et réglée en 3,3 V dans le simulateur. Sur un montage réel, il faudrait un transistor.
-- La connexion est sans TLS pour les tests. La version finale doit passer en TLS (port 8883) avec vérification du certificat du broker.
-- Un seul DHT22 : toutes les fenêtres et VMC suivent la même mesure.
+- Les bobines des relais sont alimentées directement par les GPIO (3,3 V en simulation) ; un montage réel nécessite un transistor de commande.
+- Un seul capteur : tous les actionneurs suivent la même mesure.
+- Le topic `piece/chauffage/commande` et le champ `chauffage` de `piece/etat` ne figurent pas encore dans le contrat MQTT.
