@@ -89,7 +89,7 @@ void publierEtat() {
   JsonDocument doc;
   doc["fenetre"] = fenetreOuverte ? "ouverte" : "fermee";
   doc["vmc"] = vmcActive ? "allumee" : "coupee";
-  doc["chauffage"] = chauffageAllume ? "allume" : "coupe";
+  doc["chauffage"] = chauffageAllume ? "allume" : "eteint";
   doc["mode"] = modeAuto ? "auto" : "manuel";
   char buf[96];
   serializeJson(doc, buf);
@@ -127,7 +127,7 @@ void surMessage(char* topic, byte* payload, unsigned int len) {
     else return;
   } else if (strcmp(topic, T_CHAUFFAGE) == 0) {
     if (msg == "allumer")     appliquerChauffage(true);
-    else if (msg == "couper") appliquerChauffage(false);
+    else if (msg == "eteindre") appliquerChauffage(false);
     else return;
   }
   publierEtat();
