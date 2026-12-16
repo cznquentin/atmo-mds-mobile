@@ -48,9 +48,9 @@ const C = {
   humidite: '#2B7BB9',
   confort: '#1E7D62',
   // Validées (scripts dataviz) : séparables pour les daltoniens, chaque ligne porte aussi son nom.
-  chauffage: '#E8710A',
-  fenetre: '#3B82C4',
-  vmc: '#10A37F',
+  chauffage: COULEURS.chauffage,
+  fenetre: COULEURS.fenetre,
+  vmc: COULEURS.vmc,
 };
 
 // Fond uni. La courbe est verte ; elle ne change de couleur qu'à partir du moment où elle dépasse un seuil,
@@ -352,7 +352,7 @@ export function GraphiqueTemperature({ points: tous }: { points: Point[] }) {
   // Titre du graphique à gauche, valeur actuelle en grand à droite.
   const entete = (y: number, titre: string, valeur: string, unite: string) => (
     <G>
-      {texte({ x: MARGE.gauche, y, fontFamily: POLICES.chiffre, fontSize: 10, letterSpacing: 1, children: titre.toUpperCase() })}
+      {texte({ x: MARGE.gauche, y, fontFamily: POLICES.texteMoyen, fontSize: 13, children: titre })}
       <SvgText x={MARGE.gauche + l} y={y + 2} textAnchor="end" fontFamily={POLICES.chiffreGras} fontSize={22} fill={C.texte}>
         {valeur}
         <TSpan fontFamily={POLICE} fontSize={13} fill={C.discret}>
@@ -525,7 +525,7 @@ export function GraphiqueTemperature({ points: tous }: { points: Point[] }) {
             {repere(yH(q.humidite), Y_H, Y_H + H_H, couleurHumidite(q.humidite), q.humidite.toFixed(0), '%')}
 
             {/* ===== Équipements ===== */}
-            {texte({ x: MARGE.gauche, y: Y_E - 14, fontFamily: POLICES.chiffre, letterSpacing: 1, children: 'ÉQUIPEMENTS' })}
+            {texte({ x: MARGE.gauche, y: Y_E - 14, fontFamily: POLICES.texteMoyen, fontSize: 13, children: 'Équipements' })}
             {EQUIPEMENTS.map(({ cle, nom, couleur }, b) => {
               const yb = Y_E + b * H_LIGNE_E;
               return (

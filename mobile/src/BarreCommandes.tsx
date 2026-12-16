@@ -1,8 +1,8 @@
-import type { ReactNode } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useRef } from 'react';
+import { Animated, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import Svg, { Circle, G, Line, Path, Rect } from 'react-native-svg';
 
+import { Icone, type NomIcone } from './Icone';
 import { COULEURS, ESPACE, POLICES, RAYON, TYPO } from './theme';
 import type { Etat, Mode, Piece } from './types';
 
@@ -15,43 +15,6 @@ type Props = {
   demander: <K extends keyof Etat>(cle: K, valeur: Etat[K]) => void;
 };
 
-// ---------- Icônes (24 × 24, trait) ----------
-
-function IconeFenetre({ couleur, ouverte }: { couleur: string; ouverte: boolean }) {
-  return (
-    <Svg width={24} height={24} viewBox="0 0 24 24" fill="none" stroke={couleur} strokeWidth={1.8}>
-      <Rect x={3} y={3} width={18} height={18} rx={2} />
-      <Line x1={3} y1={12} x2={21} y2={12} />
-      {ouverte ? <Path d="M12 3 L16 6 L16 21 L12 21" strokeLinejoin="round" /> : <Line x1={12} y1={3} x2={12} y2={21} />}
-    </Svg>
-  );
-}
-
-function IconeVmc({ couleur }: { couleur: string }) {
-  const pale = 'M12 12 C11 7 13 4 15.5 5 C17.5 6 16 10 12 12 Z';
-  return (
-    <Svg width={24} height={24} viewBox="0 0 24 24" fill="none" stroke={couleur} strokeWidth={1.8}>
-      <Circle cx={12} cy={12} r={10} />
-      <G strokeLinejoin="round">
-        <Path d={pale} />
-        <Path d={pale} transform="rotate(120 12 12)" />
-        <Path d={pale} transform="rotate(240 12 12)" />
-      </G>
-    </Svg>
-  );
-}
-
-function IconeChauffage({ couleur }: { couleur: string }) {
-  return (
-    <Svg width={24} height={24} viewBox="0 0 24 24" fill="none" stroke={couleur} strokeWidth={1.8}>
-      {[4, 9, 14, 19].map((x) => (
-        <Rect key={x} x={x - 1.5} y={4} width={3} height={14} rx={1.5} />
-      ))}
-      <Line x1={3} y1={21} x2={21} y2={21} strokeLinecap="round" />
-    </Svg>
-  );
-}
-
 // ---------- Tuile d'un équipement ----------
 
 type TuileProps = {
@@ -60,12 +23,14 @@ type TuileProps = {
   actif: boolean | null; // null : état inconnu
   action: string; // pour les lecteurs d'écran, ex. « Ouvrir »
   desactive: boolean;
-  icone: (couleur: string) => ReactNode;
+  icone: NomIcone;
+  couleur: string; // couleur de l'équipement, quand il est en marche
+  fond: string;
   onPress: () => void;
 };
 
-function Tuile({ nom, etat, actif, action, desactive, icone, onPress }: TuileProps) {
-  const couleur = actif ? COULEURS.accent : COULEURS.discret;
+// En marche : pastille pleine de la couleur de l'équipement, icône blanche. À l'arrêt : pastille blanche.
+function Tuile({ nom, etat, actif, action, desactive, icone, couleur, fond, onPress }: TuileProps) {
   return (
     <Pressable
       accessibilityRole="button"
@@ -75,14 +40,16 @@ function Tuile({ nom, etat, actif, action, desactive, icone, onPress }: TuilePro
       onPress={onPress}
       style={({ pressed }) => [
         styles.tuile,
-        actif && styles.tuileActive,
+        actif && { backgroundColor: fond },
         desactive && styles.tuileDesactivee,
         pressed && styles.tuilePressee,
       ]}
     >
-      {icone(couleur)}
+      <View style={[styles.pastille, actif && { backgroundColor: couleur }]}>
+        <Icone nom={icone} taille={22} couleur={actif ? '#FFFFFF' : COULEURS.encre} />
+      </View>
       <Text style={styles.tuileNom}>{nom}</Text>
-      <Text style={[styles.tuileEtat, actif && { color: COULEURS.accent }]} numberOfLines={1}>
+      <Text style={[styles.tuileEtat, actif && { color: couleur }]} numberOfLines={1}>
         {etat}
       </Text>
     </Pressable>
@@ -91,14 +58,37 @@ function Tuile({ nom, etat, actif, action, desactive, icone, onPress }: TuilePro
 
 // ---------- Choix du mode ----------
 
+// Capsule à deux choix ; la pilule noire glisse vers l'option choisie (animation native, sans JavaScript).
+const LARGEUR_SEGMENT = 104;
+const OPTIONS: { valeur: Mode; libelle: string }[] = [
+  { valeur: 'auto', libelle: 'Auto' },
+  { valeur: 'manuel', libelle: 'Manuel' },
+];
+
 function ChoixMode({ mode, desactive, onChoisir }: { mode: Mode | null; desactive: boolean; onChoisir: (m: Mode) => void }) {
-  const options: { valeur: Mode; libelle: string }[] = [
-    { valeur: 'auto', libelle: 'Auto' },
-    { valeur: 'manuel', libelle: 'Manuel' },
-  ];
+  const position = useRef(new Animated.Value(mode === 'manuel' ? 1 : 0)).current;
+  useEffect(() => {
+    if (mode === null) return;
+    Animated.spring(position, {
+      toValue: mode === 'manuel' ? 1 : 0,
+      useNativeDriver: Platform.OS !== 'web',
+      speed: 18,
+      bounciness: 6,
+    }).start();
+  }, [mode, position]);
+
   return (
     <View style={[styles.segments, desactive && styles.tuileDesactivee]} accessibilityRole="radiogroup">
-      {options.map(({ valeur, libelle }) => {
+      {mode !== null && (
+        <Animated.View
+          pointerEvents="none"
+          style={[
+            styles.pilule,
+            { transform: [{ translateX: position.interpolate({ inputRange: [0, 1], outputRange: [0, LARGEUR_SEGMENT] }) }] },
+          ]}
+        />
+      )}
+      {OPTIONS.map(({ valeur, libelle }) => {
         const choisi = mode === valeur;
         return (
           <Pressable
@@ -108,8 +98,9 @@ function ChoixMode({ mode, desactive, onChoisir }: { mode: Mode | null; desactiv
             accessibilityState={{ selected: choisi, disabled: desactive }}
             disabled={desactive || choisi}
             onPress={() => onChoisir(valeur)}
-            style={[styles.segment, choisi && styles.segmentChoisi]}
+            style={styles.segment}
           >
+            <Icone nom={valeur} taille={16} couleur={choisi ? '#FFFFFF' : COULEURS.discret} />
             <Text style={[styles.segmentTexte, choisi && styles.segmentTexteChoisi]}>{libelle}</Text>
           </Pressable>
         );
@@ -140,7 +131,7 @@ export function BarreCommandes({ piece, etat, injoignable, demander }: Props) {
     <View style={[styles.barre, { paddingBottom: Math.max(insets.bottom, ESPACE.m) }]}>
       <View style={styles.rangeeMode}>
         <View style={styles.texteMode}>
-          <Text style={TYPO.etiquette}>Commandes</Text>
+          <Text style={TYPO.nom}>Commandes</Text>
           <Text style={TYPO.detail} numberOfLines={1}>
             {consigne}
           </Text>
@@ -162,7 +153,9 @@ export function BarreCommandes({ piece, etat, injoignable, demander }: Props) {
           actif={etat ? fenetreOuverte : null}
           action={fenetreOuverte ? 'Fermer' : 'Ouvrir'}
           desactive={bloquees}
-          icone={(c) => <IconeFenetre couleur={c} ouverte={fenetreOuverte} />}
+          icone="fenetre"
+          couleur={COULEURS.fenetre}
+          fond={COULEURS.fenetreFond}
           onPress={() => {
             demander('fenetre', fenetreOuverte ? 'fermee' : 'ouverte');
             piece.commanderFenetre(fenetreOuverte ? 'fermer' : 'ouvrir');
@@ -174,7 +167,9 @@ export function BarreCommandes({ piece, etat, injoignable, demander }: Props) {
           actif={etat ? vmcAllumee : null}
           action={vmcAllumee ? 'Couper' : 'Allumer'}
           desactive={bloquees}
-          icone={(c) => <IconeVmc couleur={c} />}
+          icone="vmc"
+          couleur={COULEURS.vmc}
+          fond={COULEURS.vmcFond}
           onPress={() => {
             demander('vmc', vmcAllumee ? 'coupee' : 'allumee');
             piece.commanderVmc(vmcAllumee ? 'couper' : 'allumer');
@@ -187,7 +182,9 @@ export function BarreCommandes({ piece, etat, injoignable, demander }: Props) {
           action={chauffageAllume ? 'Éteindre' : 'Allumer'}
           // On ne chauffe pas fenêtre ouverte (l'éteindre reste possible).
           desactive={bloquees || (fenetreOuverte && !chauffageAllume)}
-          icone={(c) => <IconeChauffage couleur={c} />}
+          icone="chauffage"
+          couleur={COULEURS.chauffage}
+          fond={COULEURS.chauffageFond}
           onPress={() => {
             demander('chauffage', chauffageAllume ? 'eteint' : 'allume');
             piece.commanderChauffage(chauffageAllume ? 'eteindre' : 'allumer');
@@ -200,52 +197,69 @@ export function BarreCommandes({ piece, etat, injoignable, demander }: Props) {
 
 const styles = StyleSheet.create({
   barre: {
-    backgroundColor: COULEURS.surface,
-    borderTopWidth: 1,
-    borderTopColor: COULEURS.trait,
-    paddingTop: ESPACE.m,
+    backgroundColor: COULEURS.fond,
+    borderTopLeftRadius: 28,
+    borderTopRightRadius: 28,
+    paddingTop: ESPACE.l,
     paddingHorizontal: ESPACE.l,
-    gap: ESPACE.m,
+    gap: ESPACE.m + 2,
     shadowColor: '#000',
-    shadowOpacity: 0.06,
-    shadowRadius: 12,
-    shadowOffset: { width: 0, height: -4 },
-    elevation: 8,
+    shadowOpacity: 0.08,
+    shadowRadius: 20,
+    shadowOffset: { width: 0, height: -6 },
+    elevation: 12,
   },
 
   rangeeMode: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: ESPACE.m },
-  texteMode: { flex: 1, gap: 2 },
+  texteMode: { flex: 1, gap: 1 },
 
-  segments: {
+  // Choix du mode : capsule grise, l'option choisie en noir
+  segments: { flexDirection: 'row', backgroundColor: COULEURS.surface, borderRadius: 999, padding: 4 },
+  segment: {
     flexDirection: 'row',
-    backgroundColor: COULEURS.surfaceCreuse,
-    borderRadius: RAYON.m,
-    borderWidth: 1,
-    borderColor: COULEURS.trait,
-    padding: 3,
+    gap: 6,
+    width: LARGEUR_SEGMENT,
+    minHeight: 36,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 999,
   },
-  segment: { minHeight: 36, minWidth: 72, paddingHorizontal: ESPACE.m, alignItems: 'center', justifyContent: 'center', borderRadius: RAYON.s },
-  segmentChoisi: { backgroundColor: COULEURS.encre },
+  // Pilule noire sous l'option choisie, déplacée par l'animation
+  pilule: {
+    position: 'absolute',
+    top: 4,
+    bottom: 4,
+    left: 4,
+    width: LARGEUR_SEGMENT,
+    borderRadius: 999,
+    backgroundColor: COULEURS.encre,
+  },
   segmentTexte: { fontFamily: POLICES.texteMoyen, fontSize: 14, color: COULEURS.discret },
-  segmentTexteChoisi: { fontFamily: POLICES.texteGras, color: COULEURS.surface },
+  segmentTexteChoisi: { fontFamily: POLICES.texteGras, color: '#FFFFFF' },
 
-  tuiles: { flexDirection: 'row', gap: ESPACE.s },
+  tuiles: { flexDirection: 'row', gap: ESPACE.s + 2 },
   tuile: {
     flex: 1,
-    minHeight: 84,
+    minHeight: 104,
     alignItems: 'center',
     justifyContent: 'center',
     gap: 2,
-    paddingVertical: ESPACE.s,
+    paddingVertical: ESPACE.m,
     paddingHorizontal: ESPACE.xs,
-    borderRadius: RAYON.m,
-    borderWidth: 1.5,
-    borderColor: COULEURS.trait,
-    backgroundColor: COULEURS.surfaceCreuse,
+    borderRadius: RAYON.l - 2,
+    backgroundColor: COULEURS.surface,
   },
-  tuileActive: { borderColor: COULEURS.accent, backgroundColor: COULEURS.accentFond },
-  tuileDesactivee: { opacity: 0.5 },
-  tuilePressee: { transform: [{ scale: 0.97 }] },
-  tuileNom: { fontFamily: POLICES.texteGras, fontSize: 13, color: COULEURS.encre, marginTop: 4 },
-  tuileEtat: { fontFamily: POLICES.texte, fontSize: 12, color: COULEURS.discret },
+  pastille: {
+    width: 46,
+    height: 46,
+    borderRadius: 23,
+    backgroundColor: '#FFFFFF',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: ESPACE.s,
+  },
+  tuileDesactivee: { opacity: 0.45 },
+  tuilePressee: { transform: [{ scale: 0.96 }] },
+  tuileNom: { fontFamily: POLICES.texteGras, fontSize: 14, color: COULEURS.encre },
+  tuileEtat: { fontFamily: POLICES.texteMoyen, fontSize: 12, color: COULEURS.discret },
 });
