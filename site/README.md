@@ -26,12 +26,13 @@ https://github.com/cznquentin/atmo-mds-mobile/releases/latest/download/atmo.apk
 À chaque nouvelle version, publier une nouvelle Release avec un fichier du même nom : le lien de la page
 ne change pas. Pour pointer ailleurs, modifier la constante `APK` en bas de `index.html`.
 
-## Mettre la page en ligne
+## Mise en ligne
 
-N'importe quel hébergeur de site statique, gratuitement :
+La page est publiée sur **GitHub Pages** : https://cznquentin.github.io/atmo-mds-mobile/
 
-- **GitHub Pages** : *Settings → Pages*, source « GitHub Actions » ou branche avec le dossier `site/`.
-- **Netlify** ou **Vercel** : importer le dépôt, dossier de publication `site`, pas de commande de build.
+Le workflow [`.github/workflows/site.yml`](../.github/workflows/site.yml) la redéploie automatiquement à chaque
+changement de `site/` sur `main` (environ une minute). Pour relancer à la main : onglet *Actions* → *Site* →
+*Run workflow*. Réglage côté GitHub : *Settings → Pages → Source : GitHub Actions*.
 
 ## Dépendances externes
 
