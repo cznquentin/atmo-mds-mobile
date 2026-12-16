@@ -48,4 +48,16 @@ for (let i = 0; i < 300; i++) {
 assert.ok(mesures.temperature >= 18 && mesures.temperature <= 22, `température ${mesures.temperature}`);
 assert.ok(mesures.humidite < 72, `humidité ${mesures.humidite}`);
 
+// Commandes en attente : affichées dès le clic, retirées à la confirmation ou après le délai.
+const { DELAI_CONFIRMATION_MS, demandesRestantes, etatAffiche } = await import('../src/logique.ts');
+const reel = { ...base, mode: 'manuel' };
+const demandes = { fenetre: { valeur: 'ouverte', a: 1000 }, mode: { valeur: 'auto', a: 1000 } };
+assert.deepEqual(etatAffiche(reel, demandes), { ...reel, fenetre: 'ouverte', mode: 'auto' });
+assert.equal(etatAffiche(null, demandes), null);
+// L'objet confirme la fenêtre, pas encore le mode : seule la demande de mode reste.
+assert.deepEqual(Object.keys(demandesRestantes(demandes, { ...reel, fenetre: 'ouverte' }, 2000)), ['mode']);
+// Sans confirmation à temps : retour à l'état réel. Objet inconnu : on oublie tout.
+assert.deepEqual(demandesRestantes(demandes, reel, 1000 + DELAI_CONFIRMATION_MS), {});
+assert.deepEqual(demandesRestantes(demandes, null, 2000), {});
+
 console.log('logique : OK');

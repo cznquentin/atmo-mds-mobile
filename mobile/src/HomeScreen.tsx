@@ -1,11 +1,14 @@
-import { Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { SEUIL_FROID, SEUIL_HUMIDITE, SEUIL_TEMPERATURE } from './config';
+import { BarreCommandes } from './BarreCommandes';
 import { GraphiqueTemperature, useHistorique } from './GraphiqueTemperature';
 import { PieceIsometrique } from './PieceIsometrique';
 import { COULEURS, ESPACE, POLICES, RAYON, TYPO } from './theme';
-import type { Mesures, Piece } from './types';
+import { DELAI_CONFIRMATION_MS, type Demandes, demandesRestantes, etatAffiche } from './logique';
+import type { Etat, Mesures, Piece } from './types';
 
 // ---------- Verdict : ce que l'on veut savoir en premier en ouvrant l'app ----------
 
@@ -61,58 +64,42 @@ function Mesure({ libelle, valeur, unite, seuil, messageAlerte, seuilBas, messag
   );
 }
 
-// ---------- Commande ----------
-
-type CommandeProps = {
-  nom: string;
-  etat: string;
-  actif: boolean | null; // null : état inconnu
-  action: string;
-  desactive: boolean;
-  onPress: () => void;
-};
-
-function LigneCommande({ nom, etat, actif, action, desactive, onPress }: CommandeProps) {
-  return (
-    <View style={styles.ligne}>
-      <View style={styles.ligneTexte}>
-        <Text style={TYPO.nom}>{nom}</Text>
-        <View style={styles.etat}>
-          <View
-            style={[
-              styles.voyant,
-              { backgroundColor: actif ? COULEURS.accent : actif === false ? COULEURS.discret : COULEURS.desactive },
-            ]}
-          />
-          <Text style={[TYPO.detail, actif && styles.etatActif]}>{etat}</Text>
-        </View>
-      </View>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={`${action} : ${nom}`}
-        accessibilityState={{ disabled: desactive }}
-        disabled={desactive}
-        onPress={onPress}
-        style={({ pressed }) => [styles.bouton, desactive && styles.boutonDesactive, pressed && styles.boutonPresse]}
-      >
-        <Text style={[styles.boutonTexte, desactive && styles.boutonTexteDesactive]}>{action}</Text>
-      </Pressable>
-    </View>
-  );
-}
-
 // ---------- Écran ----------
 
+// Affiche une commande dès le clic, sans attendre la confirmation de l'objet (voir logique.ts).
+function useEtatDemande(etatReel: Etat | null, injoignable: boolean) {
+  const [demandes, setDemandes] = useState<Demandes>({});
+
+  // Nouvel état publié par l'objet : on retire ce qu'il a confirmé. Objet injoignable : on oublie tout.
+  useEffect(() => {
+    setDemandes((d) => (injoignable ? {} : demandesRestantes(d, etatReel, Date.now())));
+  }, [etatReel, injoignable]);
+
+  // Sans confirmation à temps, l'écran revient à l'état réel.
+  useEffect(() => {
+    const dates = Object.values(demandes).map((d) => d.a);
+    if (dates.length === 0) return;
+    const attente = Math.min(...dates) + DELAI_CONFIRMATION_MS - Date.now();
+    const minuteur = setTimeout(
+      () => setDemandes((d) => demandesRestantes(d, etatReel, Date.now())),
+      Math.max(0, attente),
+    );
+    return () => clearTimeout(minuteur);
+  }, [demandes, etatReel]);
+
+  const demander = <K extends keyof Etat>(cle: K, valeur: Etat[K]) =>
+    setDemandes((d) => ({ ...d, [cle]: { valeur, a: Date.now() } }));
+
+  return { etat: etatAffiche(etatReel, demandes), demander };
+}
+
 export function HomeScreen({ piece }: { piece: Piece }) {
-  const { mesures, recuA, etat } = piece;
-  const historique = useHistorique(mesures, recuA, etat);
-  const auto = etat?.mode === 'auto';
-  const fenetreOuverte = etat?.fenetre === 'ouverte';
-  const vmcAllumee = etat?.vmc === 'allumee';
-  const chauffageAllume = etat?.chauffage === 'allume';
+  const { mesures, recuA } = piece;
+  const historique = useHistorique(mesures, recuA, piece.etat);
   // Pas de commande tant qu'on ne connaît pas l'état réel de l'objet, ni s'il ne peut pas la recevoir.
-  const injoignable = etat === null || piece.broker !== 'connecte' || piece.objet === 'hors_ligne';
-  const commandesBloquees = auto || injoignable;
+  const injoignable = piece.etat === null || piece.broker !== 'connecte' || piece.objet === 'hors_ligne';
+  // État affiché : celui de l'objet, avec les commandes pas encore confirmées.
+  const { etat, demander } = useEtatDemande(piece.etat, injoignable);
   const prefixe =
     piece.source === 'demo'
       ? 'Données factices · '
@@ -127,7 +114,7 @@ export function HomeScreen({ piece }: { piece: Piece }) {
   const { texte: texteVerdict, couleur: couleurVerdict } = verdict(mesures);
 
   return (
-    <SafeAreaView style={styles.ecran}>
+    <SafeAreaView style={styles.ecran} edges={['top', 'left', 'right']}>
       <ScrollView contentContainerStyle={styles.contenu}>
         <View style={styles.entete}>
           <Text style={TYPO.etiquette}>Confort de la pièce</Text>
@@ -170,71 +157,8 @@ export function HomeScreen({ piece }: { piece: Piece }) {
             <GraphiqueTemperature points={historique} />
           </View>
         </View>
-
-        <View style={styles.section}>
-          <Text style={TYPO.etiquette}>Commandes</Text>
-          <View style={styles.panneau}>
-            <View style={styles.ligne}>
-              <View style={styles.ligneTexte}>
-                <Text style={TYPO.nom}>Mode auto</Text>
-                <Text style={TYPO.detail}>
-                  {etat === null
-                    ? "État de l'objet inconnu"
-                    : auto
-                      ? "L'objet pilote fenêtre, VMC et chauffage"
-                      : 'Vous pilotez fenêtre, VMC et chauffage'}
-                </Text>
-              </View>
-              <Switch
-                accessibilityLabel="Mode auto"
-                value={auto}
-                disabled={injoignable}
-                onValueChange={(actif) => piece.changerMode(actif ? 'auto' : 'manuel')}
-                trackColor={{ true: COULEURS.accent, false: COULEURS.desactive }}
-                thumbColor={COULEURS.surface}
-                // react-native-web colore le curseur actif à part (vert par défaut).
-                {...({ activeThumbColor: COULEURS.surface } as object)}
-              />
-            </View>
-            <View style={styles.separateur} />
-            <LigneCommande
-              nom="Fenêtre"
-              etat={etat ? (fenetreOuverte ? 'Ouverte' : 'Fermée') : 'Inconnu'}
-              actif={etat ? fenetreOuverte : null}
-              action={fenetreOuverte ? 'Fermer' : 'Ouvrir'}
-              desactive={commandesBloquees}
-              onPress={() => piece.commanderFenetre(fenetreOuverte ? 'fermer' : 'ouvrir')}
-            />
-            <View style={styles.separateur} />
-            <LigneCommande
-              nom="VMC"
-              etat={etat ? (vmcAllumee ? 'Allumée' : 'Coupée') : 'Inconnu'}
-              actif={etat ? vmcAllumee : null}
-              action={vmcAllumee ? 'Couper' : 'Allumer'}
-              desactive={commandesBloquees}
-              onPress={() => piece.commanderVmc(vmcAllumee ? 'couper' : 'allumer')}
-            />
-            <View style={styles.separateur} />
-            <LigneCommande
-              nom="Chauffage"
-              etat={
-                !etat
-                  ? 'Inconnu'
-                  : chauffageAllume
-                    ? 'Allumé'
-                    : fenetreOuverte
-                      ? 'Coupé : fenêtre ouverte'
-                      : 'Éteint'
-              }
-              actif={etat ? chauffageAllume : null}
-              action={chauffageAllume ? 'Éteindre' : 'Allumer'}
-              // On ne chauffe pas fenêtre ouverte (l'éteindre reste possible).
-              desactive={commandesBloquees || (fenetreOuverte && !chauffageAllume)}
-              onPress={() => piece.commanderChauffage(chauffageAllume ? 'eteindre' : 'allumer')}
-            />
-          </View>
-        </View>
       </ScrollView>
+      <BarreCommandes piece={piece} etat={etat} injoignable={injoignable} demander={demander} />
     </SafeAreaView>
   );
 }
@@ -258,33 +182,4 @@ const styles = StyleSheet.create({
   repere: { borderRadius: RAYON.s, paddingHorizontal: ESPACE.s, paddingVertical: 2 },
   repereTexte: { fontFamily: POLICES.texteMoyen, fontSize: 12, color: COULEURS.discret },
   separateurVertical: { width: 1, backgroundColor: COULEURS.trait },
-
-  ligne: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: ESPACE.m,
-    minHeight: 48,
-  },
-  ligneTexte: { flex: 1, gap: 2 },
-  etat: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  etatActif: { color: COULEURS.encre },
-  voyant: { width: 8, height: 8, borderRadius: 4 },
-  separateur: { height: 1, backgroundColor: COULEURS.trait, marginVertical: ESPACE.m },
-
-  bouton: {
-    minWidth: 96,
-    minHeight: 44,
-    paddingHorizontal: ESPACE.l,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderRadius: RAYON.m,
-    borderWidth: 1.5,
-    borderColor: COULEURS.encre,
-    backgroundColor: COULEURS.surface,
-  },
-  boutonPresse: { backgroundColor: COULEURS.surfaceCreuse },
-  boutonDesactive: { borderColor: COULEURS.trait, backgroundColor: COULEURS.surfaceCreuse },
-  boutonTexte: { fontFamily: POLICES.texteGras, fontSize: 15, color: COULEURS.encre },
-  boutonTexteDesactive: { color: COULEURS.discret },
 });

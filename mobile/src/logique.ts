@@ -26,6 +26,37 @@ export function decisionAuto({ temperature: t, humidite: h }: Mesures, e: Etat):
   return securiser({ ...e, fenetre, vmc, chauffage });
 }
 
+// ---------- Commandes en attente de confirmation ----------
+// L'objet confirme sur piece/etat au bout de 5 à 10 s en émulation Velxio. En attendant, l'écran montre
+// la valeur demandée ; il revient à l'état réel dès que l'objet confirme, ou après DELAI_CONFIRMATION_MS
+// si l'objet a répondu autre chose (commande ignorée en mode auto, par exemple) ou n'a pas répondu.
+export const DELAI_CONFIRMATION_MS = 20_000;
+
+export type Demandes = { [K in keyof Etat]?: { valeur: Etat[K]; a: number } };
+
+export function etatAffiche(etat: Etat | null, demandes: Demandes): Etat | null {
+  if (etat === null) return null;
+  const affiche = { ...etat };
+  for (const cle of Object.keys(demandes) as (keyof Etat)[]) {
+    const demande = demandes[cle];
+    if (demande) (affiche as Record<keyof Etat, string>)[cle] = demande.valeur;
+  }
+  return affiche;
+}
+
+// Retire les demandes confirmées par l'objet et celles restées sans confirmation trop longtemps.
+export function demandesRestantes(demandes: Demandes, etat: Etat | null, maintenant: number): Demandes {
+  if (etat === null) return {};
+  const restantes: Demandes = {};
+  for (const cle of Object.keys(demandes) as (keyof Etat)[]) {
+    const demande = demandes[cle];
+    if (demande && demande.valeur !== etat[cle] && maintenant - demande.a < DELAI_CONFIRMATION_MS) {
+      (restantes as Record<string, unknown>)[cle] = demande;
+    }
+  }
+  return restantes;
+}
+
 // ---------- Simulation de la pièce (mode démo) ----------
 export const EXTERIEUR = { temperature: 9, humidite: 75 }; // journée d'automne
 

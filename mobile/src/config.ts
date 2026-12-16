@@ -4,7 +4,8 @@ export const SEUIL_HUMIDITE = 70; // %
 export const SEUIL_FROID = 19; // °C : en dessous, le mode auto chauffe
 
 // Adresse du broker, lue dans mobile/.env (modèle : .env.example).
-// Elle n'est pas secrète. L'app se connecte pour l'instant sans identifiants (broker local de test).
+// Elle n'est pas secrète. Le compte « app » est saisi au premier lancement (EcranConnexion.tsx)
+// et gardé dans le stockage sécurisé du téléphone (identifiants.ts).
 export const MQTT_URL = process.env.EXPO_PUBLIC_MQTT_URL ?? '';
 
 // Adresse du back-end d'historique, ex. http://192.168.1.20:3000 (mobile/.env). Vide : mode démo.
