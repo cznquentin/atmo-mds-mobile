@@ -25,6 +25,12 @@
     "plugins": [
       "expo-secure-store",
       "expo-font"
-    ]
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "e02feae3-8d53-48bd-a25c-a637a27972bd"
+      }
+    },
+    "owner": "soniix"
   }
 }
