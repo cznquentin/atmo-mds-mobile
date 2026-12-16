@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Animated, Easing, PanResponder, Platform, StyleSheet, Text, View } from 'react-native';
 import Svg, {
   Circle,
@@ -748,20 +748,22 @@ function Particule({ de, a, duree, delai, children }: { de: Pt; a: Pt; duree: nu
     };
   }, [duree, delai, t]);
 
+  // Interpolations gardées d'un rendu à l'autre : en recréer à chaque rendu oblige le moteur natif
+  // à rebrancher l'animation, ce qui la saccade.
+  const [dx, dy] = [a[0] - de[0], a[1] - de[1]];
+  const style = useMemo(
+    () => ({
+      opacity: t.interpolate({ inputRange: [0, 0.2, 0.75, 1], outputRange: [0, 1, 0.8, 0] }),
+      transform: [
+        { translateX: t.interpolate({ inputRange: [0, 1], outputRange: [0, dx] }) },
+        { translateY: t.interpolate({ inputRange: [0, 1], outputRange: [0, dy] }) },
+      ],
+    }),
+    [t, dx, dy],
+  );
+
   return (
-    <Animated.View
-      pointerEvents="none"
-      style={{
-        position: 'absolute',
-        left: de[0],
-        top: de[1],
-        opacity: t.interpolate({ inputRange: [0, 0.2, 0.75, 1], outputRange: [0, 1, 0.8, 0] }),
-        transform: [
-          { translateX: t.interpolate({ inputRange: [0, 1], outputRange: [0, a[0] - de[0]] }) },
-          { translateY: t.interpolate({ inputRange: [0, 1], outputRange: [0, a[1] - de[1]] }) },
-        ],
-      }}
-    >
+    <Animated.View pointerEvents="none" style={[{ position: 'absolute', left: de[0], top: de[1] }, style]}>
       {children}
     </Animated.View>
   );
@@ -921,20 +923,36 @@ export function PieceIsometrique({ mesures, etat }: Props) {
   const iso = creerProjection(azimut);
 
   // Glisser horizontalement fait pivoter la pièce ; un glissement vertical laisse défiler l'écran.
+  // Redessiner toute la scène coûte cher : pendant le glissement, au plus une fois par image affichée,
+  // seulement quand l'angle change d'au moins 1°, et sans les particules (relancées au lâcher).
+  const [glisse, setGlisse] = useState(false);
   const depart = useRef(AZIMUT_DEFAUT);
   const azimutActuel = useRef(AZIMUT_DEFAUT);
   azimutActuel.current = azimut;
+  const cible = useRef(AZIMUT_DEFAUT);
+  const image = useRef(0);
   const borner = (v: number) => Math.min(AZIMUT_MAX, Math.max(AZIMUT_MIN, v));
   const geste = useRef(
     PanResponder.create({
       onMoveShouldSetPanResponder: (_, g) => Math.abs(g.dx) > 6 && Math.abs(g.dx) > Math.abs(g.dy),
       onPanResponderGrant: () => {
         depart.current = azimutActuel.current;
+        setGlisse(true);
       },
-      onPanResponderMove: (_, g) => setAzimut(borner(depart.current - g.dx * DEGRES_PAR_PIXEL)),
+      onPanResponderMove: (_, g) => {
+        cible.current = Math.round(borner(depart.current - g.dx * DEGRES_PAR_PIXEL));
+        if (image.current) return;
+        image.current = requestAnimationFrame(() => {
+          image.current = 0;
+          setAzimut(cible.current); // valeur identique : React ne redessine pas
+        });
+      },
+      onPanResponderRelease: () => setGlisse(false),
+      onPanResponderTerminate: () => setGlisse(false),
       onPanResponderTerminationRequest: () => false,
     }),
   ).current;
+  useEffect(() => () => cancelAnimationFrame(image.current), []);
 
   const temperature = mesures?.temperature ?? null;
   const humidite = mesures?.humidite ?? null;
@@ -1106,7 +1124,7 @@ export function PieceIsometrique({ mesures, etat }: Props) {
           >
             <Helice allumee={vmcAllumee} taille={tailleHelice} />
           </View>
-          <CoucheEffets iso={iso} echelle={echelle} effets={effets} />
+          {!glisse && <CoucheEffets iso={iso} echelle={echelle} effets={effets} />}
         </>
       )}
       <Text style={styles.astuce} pointerEvents="none">
