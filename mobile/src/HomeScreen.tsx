@@ -5,6 +5,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { SEUIL_FROID, SEUIL_HUMIDITE, SEUIL_TEMPERATURE } from './config';
 import { BarreCommandes } from './BarreCommandes';
 import { GraphiqueTemperature, useHistorique } from './GraphiqueTemperature';
+import { Logo } from './Logo';
 import { PieceIsometrique } from './PieceIsometrique';
 import { COULEURS, ESPACE, POLICES, RAYON, TYPO } from './theme';
 import { DELAI_CONFIRMATION_MS, type Demandes, demandesRestantes, etatAffiche } from './logique';
@@ -117,7 +118,10 @@ export function HomeScreen({ piece }: { piece: Piece }) {
     <SafeAreaView style={styles.ecran} edges={['top', 'left', 'right']}>
       <ScrollView contentContainerStyle={styles.contenu}>
         <View style={styles.entete}>
-          <Text style={TYPO.etiquette}>Confort de la pièce</Text>
+          <View style={styles.barreMarque}>
+            <Logo taille={30} />
+            <Text style={TYPO.etiquette}>Confort de la pièce</Text>
+          </View>
           <View style={styles.verdict}>
             <View style={[styles.voyantVerdict, { backgroundColor: couleurVerdict }]} />
             <Text style={[TYPO.titre, styles.verdictTexte]} accessibilityRole="header">
@@ -168,6 +172,15 @@ const styles = StyleSheet.create({
   contenu: { padding: ESPACE.l, paddingBottom: ESPACE.xl, gap: ESPACE.l },
 
   entete: { gap: ESPACE.xs, paddingTop: ESPACE.s },
+  barreMarque: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingBottom: ESPACE.m,
+    marginBottom: ESPACE.s,
+    borderBottomWidth: 1,
+    borderBottomColor: COULEURS.trait,
+  },
   verdict: { flexDirection: 'row', alignItems: 'center', gap: ESPACE.s },
   voyantVerdict: { width: 12, height: 12, borderRadius: RAYON.s },
   verdictTexte: { flexShrink: 1 },
