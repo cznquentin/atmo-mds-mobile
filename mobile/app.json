@@ -10,6 +10,7 @@
       "supportsTablet": true
     },
     "android": {
+      "package": "fr.atmo.mobile",
       "adaptiveIcon": {
         "backgroundColor": "#141816",
         "foregroundImage": "./assets/android-icon-foreground.png",
