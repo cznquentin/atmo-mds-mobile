@@ -1,6 +1,6 @@
 import { useEffect, useState, type ComponentProps } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import Svg, { Circle, ClipPath, Defs, G, Line, LinearGradient, Path, Rect, Stop, Text as SvgText } from 'react-native-svg';
+import Svg, { Circle, Defs, G, Line, LinearGradient, Mask, Path, Rect, Stop, Text as SvgText, TSpan } from 'react-native-svg';
 
 import { SEUIL_FROID, SEUIL_HUMIDITE, SEUIL_TEMPERATURE } from './config';
 import type { Etat, Mesures } from './types';
@@ -40,7 +40,7 @@ export function useHistorique(mesures: Mesures | null, recuA: Date | null, etat:
 const C = {
   texte: COULEURS.encre,
   discret: COULEURS.discret,
-  grille: '#E6E9E8',
+  piste: '#EEF0EF', // fond des bandes d'équipements
   fond: COULEURS.surfaceCreuse,
   trait: COULEURS.trait,
   froid: '#1565C0',
@@ -73,26 +73,25 @@ const couleurHumidite = (v: number) => couleurBande(BANDES_H, v);
 // Sur le web, le texte SVG retomberait sur une police à empattements.
 // Sans (pas mono) : les libellés d'axe tiennent dans la marge gauche du graphique.
 const POLICE = POLICES.texte;
-// Domaines fixes des axes : l'échelle ne bouge pas, quelles que soient les mesures.
-const T_MIN = -15; // °C
-const T_MAX = 50; // °C
-const H_MIN = 0; // %
-const H_MAX = 100; // %
-const MARGE = { gauche: 36, droite: 18 }; // la marge de droite laisse la place au point de la dernière mesure
-const Y_T = 14; // haut de la courbe de température
-const H_T = 170;
-const Y_H = Y_T + H_T + 40; // haut de la courbe d'humidité
-const H_H = 80;
-const Y_E = Y_H + H_H + 34; // haut des lignes d'équipements
-const H_BANDE = 14;
-const ECART_BANDE = 6;
+// Échelle verticale ajustée aux mesures de la période, avec un écart minimal : la courbe garde du relief
+// sans exagérer le bruit du capteur. Pas de graduations : la valeur se lit dans la bulle du repère.
+const ECART_MIN_T = 4; // °C
+const ECART_MIN_H = 15; // %
+const MARGE = { gauche: 6, droite: 10 };
+const Y_T = 46; // haut de la courbe de température (au-dessus : titre et valeur actuelle)
+const H_T = 120;
+const Y_H = Y_T + H_T + 78; // haut de la courbe d'humidité
+const H_H = 72;
+const Y_E = Y_H + H_H + 40; // haut des lignes d'équipements
+const H_LIGNE_E = 26; // nom de l'équipement, puis sa bande
+const H_BANDE = 8;
 const EQUIPEMENTS = [
-  { cle: 'chauffage', nom: 'Chauffage', court: 'Chauf.', on: 'allumé', off: 'éteint', couleur: C.chauffage },
-  { cle: 'fenetre', nom: 'Fenêtre', court: 'Fen.', on: 'ouverte', off: 'fermée', couleur: C.fenetre },
-  { cle: 'vmc', nom: 'VMC', court: 'VMC', on: 'allumée', off: 'coupée', couleur: C.vmc },
+  { cle: 'chauffage', nom: 'Chauffage', on: 'allumé', off: 'éteint', couleur: C.chauffage },
+  { cle: 'fenetre', nom: 'Fenêtre', on: 'ouverte', off: 'fermée', couleur: C.fenetre },
+  { cle: 'vmc', nom: 'VMC', on: 'allumée', off: 'coupée', couleur: C.vmc },
 ] as const;
 type CleEquipement = (typeof EQUIPEMENTS)[number]['cle'];
-const H_TOTAL = Y_E + EQUIPEMENTS.length * (H_BANDE + ECART_BANDE) + 4;
+const H_TOTAL = Y_E + EQUIPEMENTS.length * H_LIGNE_E;
 
 const PERIODES = [
   { nom: '1 min', ms: 60_000 },
@@ -202,12 +201,15 @@ function plages(points: Point[], cle: CleEquipement): [number, number][] {
   return liste;
 }
 
-// Graduations « rondes » couvrant le domaine.
-function graduations(min: number, max: number, nbMax = 5): number[] {
-  const pas = [0.5, 1, 2, 5, 10, 20, 25, 50].find((p) => (max - min) / p <= nbMax) ?? 50;
-  const liste: number[] = [];
-  for (let v = Math.ceil(min / pas) * pas; v <= max + 1e-9; v += pas) liste.push(Math.round(v * 10) / 10);
-  return liste;
+// Domaine vertical : les mesures, centrées, avec 15 % de marge de chaque côté et un écart minimal.
+function domaine(valeurs: number[], ecartMin: number, min = -Infinity, max = Infinity): [number, number] {
+  const [lo, hi] = [Math.min(...valeurs), Math.max(...valeurs)];
+  const demi = Math.max(ecartMin, hi - lo) * 0.65;
+  const milieu = (lo + hi) / 2;
+  let [bas, haut] = [milieu - demi, milieu + demi];
+  if (bas < min) [bas, haut] = [min, haut + min - bas];
+  if (haut > max) [bas, haut] = [bas - (haut - max), max];
+  return [Math.max(min, bas), Math.min(max, haut)];
 }
 
 // Pente par moindres carrés, en °C par minute.
@@ -277,7 +279,8 @@ export function GraphiqueTemperature({ points: tous }: { points: Point[] }) {
   const journal = evenements(points);
   const dernier = points[n - 1];
 
-  const [yMin, yMax, hMin, hMax] = [T_MIN, T_MAX, H_MIN, H_MAX];
+  const [yMin, yMax] = domaine(temps, ECART_MIN_T);
+  const [hMin, hMax] = domaine(hums, ECART_MIN_H, 0, 100);
 
   const l = Math.max(1, largeur - MARGE.gauche - MARGE.droite);
   const debut = points[0].t;
@@ -311,6 +314,13 @@ export function GraphiqueTemperature({ points: tous }: { points: Point[] }) {
   };
   const p = survol !== null && survol < n ? points[survol] : null;
   const ticksX = [0, 1 / 3, 2 / 3, 1].map((f) => debut + f * duree);
+  const libelleTemps = (t: number) =>
+    new Date(t).toLocaleTimeString('fr-FR', duree > 180_000 ? { hour: '2-digit', minute: '2-digit' } : undefined);
+  // Repère : le moment touché, sinon la dernière mesure.
+  const q = p ?? dernier;
+  const xq = x(q.t);
+  const hautT = Math.min(...ptsT.map(([, py]) => py));
+  const hautH = Math.min(...ptsH.map(([, py]) => py));
   // Couleurs calées sur l'axe : deux arrêts de même couleur par bande, donc un changement net au niveau du seuil.
   const paliers = (bandes: [number, string][], haut: number, bas: number): [number, string][] => {
     const arrets: [number, string][] = [];
@@ -335,23 +345,75 @@ export function GraphiqueTemperature({ points: tous }: { points: Point[] }) {
     EQUIPEMENTS.map((e) => `${e.nom} ${e.on} ${part(e.cle)} % du temps`).join(', ') +
     '.';
 
-  // Texte d'axe : police, taille et couleur par défaut, surchargeables.
-  const texte = ({ key, ...props }: ComponentProps<typeof SvgText> & { key?: number }) => (
+  // Texte du graphique : police, taille et couleur par défaut, surchargeables.
+  const texte = ({ key, ...props }: ComponentProps<typeof SvgText> & { key?: string | number }) => (
     <SvgText key={key} fontFamily={POLICE} fontSize={10} fill={C.discret} {...props} />
   );
-
-  // Étiquette sur fond translucide, dessinée par-dessus la courbe : lisible même quand celle-ci passe dessous.
-  const etiquette = (cle: string, px: number, py: number, contenu: string) => (
-    <G key={cle}>
-      <Rect x={px} y={py - 10} width={contenu.length * 4.7 + 8} height={13} rx={6.5} fill="#FFFFFF" opacity={0.8} />
-      {texte({ x: px + 4, y: py, fontSize: 9, children: contenu })}
+  // Titre du graphique à gauche, valeur actuelle en grand à droite.
+  const entete = (y: number, titre: string, valeur: string, unite: string) => (
+    <G>
+      {texte({ x: MARGE.gauche, y, fontFamily: POLICES.chiffre, fontSize: 10, letterSpacing: 1, children: titre.toUpperCase() })}
+      <SvgText x={MARGE.gauche + l} y={y + 2} textAnchor="end" fontFamily={POLICES.chiffreGras} fontSize={22} fill={C.texte}>
+        {valeur}
+        <TSpan fontFamily={POLICE} fontSize={13} fill={C.discret}>
+          {' '}
+          {unite}
+        </TSpan>
+      </SvgText>
     </G>
   );
-  // Point de la dernière mesure, avec un halo discret.
-  const pointFinal = (cx: number, cy: number, r: number, couleur: string) => (
+  // Bulle de valeur à côté du repère, du côté où elle a la place.
+  const bulleValeur = (cx: number, cy: number, haut: number, valeur: string, unite: string) => {
+    const w = valeur.length * 7.4 + unite.length * 6.5 + 22;
+    const h = 22;
+    const bx = cx + 10 + w <= MARGE.gauche + l + MARGE.droite ? cx + 10 : cx - 10 - w;
+    const by = Math.max(haut - 12, cy - h - 8);
+    return (
+      <G>
+        <Rect x={bx} y={by} width={w} height={h} rx={h / 2} fill="#FFFFFF" stroke={C.trait} strokeWidth={1} />
+        <SvgText x={bx + 10} y={by + 15} fontFamily={POLICES.chiffreGras} fontSize={12} fill={C.texte}>
+          {valeur}
+          <TSpan fontFamily={POLICE} fill={C.discret}>
+            {' '}
+            {unite}
+          </TSpan>
+        </SvgText>
+      </G>
+    );
+  };
+  // Repère : ligne pointillée, point cerclé de blanc avec un halo, et bulle de valeur.
+  const repere = (cy: number, haut: number, base: number, couleur: string, valeur: string, unite: string) => (
     <G>
-      <Circle cx={cx} cy={cy} r={r + 5} fill={couleur} opacity={0.18} />
-      <Circle cx={cx} cy={cy} r={r} fill={couleur} stroke="#FFFFFF" strokeWidth={2} />
+      <Line x1={xq} x2={xq} y1={haut} y2={base} stroke={C.discret} strokeWidth={1} strokeDasharray="3,3" opacity={0.55} />
+      <Circle cx={xq} cy={cy} r={9} fill={couleur} opacity={0.15} />
+      <Circle cx={xq} cy={cy} r={4.5} fill={couleur} stroke="#FFFFFF" strokeWidth={2} />
+      {bulleValeur(xq, cy, haut, valeur, unite)}
+    </G>
+  );
+  // Seuil du mode auto : trait pointillé discret, nommé à droite.
+  const seuil = (cle: string, y: number, couleur: string, nom: string) => (
+    <G key={cle}>
+      <Line x1={MARGE.gauche} x2={MARGE.gauche + l} y1={y} y2={y} stroke={couleur} strokeWidth={1} strokeDasharray="4,4" opacity={0.45} />
+      {texte({ x: MARGE.gauche + l, y: y - 4, textAnchor: 'end', fontSize: 9, fill: couleur, children: nom })}
+    </G>
+  );
+  // Ligne de base avec ses petites graduations.
+  const base = (y: number, avecTemps: boolean) => (
+    <G>
+      <Line x1={MARGE.gauche} x2={MARGE.gauche + l} y1={y} y2={y} stroke={C.trait} strokeWidth={1} />
+      {avecTemps &&
+        ticksX.map((t, k) => (
+          <G key={k}>
+            <Line x1={x(t)} x2={x(t)} y1={y + 4} y2={y + 8} stroke={C.trait} strokeWidth={1} />
+            {texte({
+              x: x(t),
+              y: y + 21,
+              textAnchor: k === 0 ? 'start' : k === 3 ? 'end' : 'middle',
+              fontFamily: POLICES.chiffre,
+              children: libelleTemps(t),
+            })}
+          </G>
+        ))}
     </G>
   );
 
@@ -407,6 +469,7 @@ export function GraphiqueTemperature({ points: tous }: { points: Point[] }) {
         {largeur > 0 && (
           <Svg width={largeur} height={H_TOTAL}>
             <Defs>
+              {/* Trait : couleur selon le seuil franchi */}
               <LinearGradient id="couleurT" gradientUnits="userSpaceOnUse" x1="0" y1={Y_T} x2="0" y2={Y_T + H_T}>
                 {paliersT.map(([o, c], i) => (
                   <Stop key={i} offset={o} stopColor={c} />
@@ -417,146 +480,72 @@ export function GraphiqueTemperature({ points: tous }: { points: Point[] }) {
                   <Stop key={i} offset={o} stopColor={c} />
                 ))}
               </LinearGradient>
-              {/* Dessous des courbes : teinte unie (même opacité partout), couleur selon la portion de courbe */}
+              {/* Aire sous la courbe : couleur de la portion de courbe au-dessus... */}
               <LinearGradient id="aireT" gradientUnits="userSpaceOnUse" x1={MARGE.gauche} y1="0" x2={MARGE.gauche + l} y2="0">
                 {arretsAireT.map(([o, c], i) => (
-                  <Stop key={i} offset={o} stopColor={c} stopOpacity={0.22} />
+                  <Stop key={i} offset={o} stopColor={c} stopOpacity={0.3} />
                 ))}
               </LinearGradient>
               <LinearGradient id="aireH" gradientUnits="userSpaceOnUse" x1={MARGE.gauche} y1="0" x2={MARGE.gauche + l} y2="0">
                 {arretsAireH.map(([o, c], i) => (
-                  <Stop key={i} offset={o} stopColor={c} stopOpacity={0.22} />
+                  <Stop key={i} offset={o} stopColor={c} stopOpacity={0.3} />
                 ))}
               </LinearGradient>
-              {/* Coins arrondis des deux zones de tracé */}
-              <ClipPath id="clipT">
-                <Rect x={MARGE.gauche} y={Y_T} width={l} height={H_T} rx={8} />
-              </ClipPath>
-              <ClipPath id="clipH">
-                <Rect x={MARGE.gauche} y={Y_H} width={l} height={H_H} rx={8} />
-              </ClipPath>
+              {/* ... qui s'efface en descendant vers la ligne de base */}
+              <LinearGradient id="fonduT" gradientUnits="userSpaceOnUse" x1="0" y1={hautT} x2="0" y2={Y_T + H_T}>
+                <Stop offset="0" stopColor="#FFFFFF" stopOpacity={1} />
+                <Stop offset="1" stopColor="#FFFFFF" stopOpacity={0} />
+              </LinearGradient>
+              <LinearGradient id="fonduH" gradientUnits="userSpaceOnUse" x1="0" y1={hautH} x2="0" y2={Y_H + H_H}>
+                <Stop offset="0" stopColor="#FFFFFF" stopOpacity={1} />
+                <Stop offset="1" stopColor="#FFFFFF" stopOpacity={0} />
+              </LinearGradient>
+              <Mask id="masqueT">
+                <Rect x={0} y={Y_T - 20} width={largeur} height={H_T + 20} fill="url(#fonduT)" />
+              </Mask>
+              <Mask id="masqueH">
+                <Rect x={0} y={Y_H - 20} width={largeur} height={H_H + 20} fill="url(#fonduH)" />
+              </Mask>
             </Defs>
 
             {/* ===== Température ===== */}
-            {texte({ x: MARGE.gauche, y: Y_T - 4, fontSize: 11, fontFamily: POLICES.texteGras, fill: C.texte, children: 'Température (°C)' })}
-            <G clipPath="url(#clipT)">
-            <Rect x={MARGE.gauche} y={Y_T} width={l} height={H_T} fill={C.fond} />
-            <Path d={aireT} fill="url(#aireT)" />
-            {graduations(yMin, yMax, 7).map((v) => (
-              <Line key={v} x1={MARGE.gauche} x2={MARGE.gauche + l} y1={yT(v)} y2={yT(v)} stroke={C.grille} strokeWidth={1} />
-            ))}
-            {/* Seuils du mode auto (leurs étiquettes sont dessinées plus bas, par-dessus la courbe) */}
-            {seuilsT.map((s) => (
-              <Line key={s.v} x1={MARGE.gauche} x2={MARGE.gauche + l} y1={yT(s.v)} y2={yT(s.v)} stroke={s.c} strokeWidth={1} strokeDasharray="4,3" opacity={0.8} />
-            ))}
-            {/* Périodes de chauffe en filigrane derrière la courbe */}
-            {plages(points, 'chauffage').map(([a, b]) => (
-              <Rect key={a} x={x(a)} y={Y_T + H_T - 4} width={x(b) - x(a)} height={4} fill={C.chauffage} opacity={0.7} />
-            ))}
-            </G>
-            {/* Graduations de l'axe : hors de la zone rognée, sinon elles seraient coupées */}
-            {graduations(yMin, yMax, 7).map((v) =>
-              texte({ key: v, x: MARGE.gauche - 6, y: yT(v) + 3.5, textAnchor: 'end', children: `${v}°` }),
-            )}
+            {entete(Y_T - 24, 'Température', dernier.temperature.toFixed(1), '°C')}
+            {seuilsT.map((s) => seuil(`t${s.v}`, yT(s.v), s.c, s.nom))}
+            <Path d={aireT} fill="url(#aireT)" mask="url(#masqueT)" />
             <Path d={traceT} stroke="url(#couleurT)" strokeWidth={2.5} fill="none" strokeLinejoin="round" strokeLinecap="round" />
-            {seuilsT.map((s) => etiquette(`t${s.v}`, MARGE.gauche + 4, yT(s.v) - 3, s.nom))}
-            {/* Changements d'état des équipements : repères verticaux */}
-            {journal.map((ev, k) => {
-              const eq = EQUIPEMENTS.find((e) => e.cle === ev.cle)!;
-              const xe = borner(x(ev.t), MARGE.gauche + 5, MARGE.gauche + l - 5); // le repère ne déborde pas de la zone
-              return (
-                <G key={k}>
-                  <Line x1={xe} x2={xe} y1={Y_T} y2={Y_T + H_T} stroke={eq.couleur} strokeWidth={1} strokeDasharray="2,3" opacity={0.7} />
-                  <Circle cx={xe} cy={Y_T + 5} r={4} fill={ev.actif ? eq.couleur : '#FFFFFF'} stroke={eq.couleur} strokeWidth={1.5} />
-                </G>
-              );
-            })}
-            {/* Minimum et maximum */}
-            {[
-              { i: iMax, v: tMax, dy: -8 },
-              { i: iMin, v: tMin, dy: 15 },
-            ].map(({ i, v, dy }, k) => {
-              // Le libellé reste dans la zone : s'il sortirait en haut ou en bas, il passe de l'autre côté du point.
-              const dessus = yT(v) - 8;
-              const dessous = yT(v) + 15;
-              const yEtiquette = dy < 0 ? (dessus < Y_T + 9 ? dessous : dessus) : dessous > Y_T + H_T - 8 ? dessus : dessous;
-              return (
-              <G key={k}>
-                <Circle cx={x(points[i].t)} cy={yT(v)} r={3.5} fill="#FFFFFF" stroke={couleurTemperature(v)} strokeWidth={2} />
-                {texte({
-                  x: borner(x(points[i].t), MARGE.gauche + 14, MARGE.gauche + l - 14),
-                  y: yEtiquette,
-                  textAnchor: 'middle',
-                  fontSize: 9,
-                  fontWeight: '700',
-                  fill: C.texte,
-                  children: `${k ? 'min' : 'max'} ${v.toFixed(1)}°`,
-                })}
-              </G>
-              );
-            })}
-            {survol === null && pointFinal(x(fin), yT(dernier.temperature), 4.5, couleurTemperature(dernier.temperature))}
-            {/* Axe du temps */}
-            {ticksX.map((t, k) =>
-              texte({ key: k, x: x(t), y: Y_T + H_T + 13, textAnchor: k === 0 ? 'start' : k === 3 ? 'end' : 'middle', children: heureCourte(t) }),
-            )}
+            {base(Y_T + H_T, true)}
+            {repere(yT(q.temperature), Y_T, Y_T + H_T, couleurTemperature(q.temperature), q.temperature.toFixed(1), '°C')}
 
             {/* ===== Humidité ===== */}
-            {texte({ x: MARGE.gauche, y: Y_H - 6, fontSize: 11, fontFamily: POLICES.texteGras, fill: C.texte, children: 'Humidité (%)' })}
-            <G clipPath="url(#clipH)">
-            <Rect x={MARGE.gauche} y={Y_H} width={l} height={H_H} fill={C.fond} />
-            <Path d={aireH} fill="url(#aireH)" />
-            {graduations(hMin, hMax, 4).map((v) => (
-              <Line key={v} x1={MARGE.gauche} x2={MARGE.gauche + l} y1={yH(v)} y2={yH(v)} stroke={C.grille} strokeWidth={1} />
-            ))}
-            {seuilsH.map((s) => (
-              <Line key={s.v} x1={MARGE.gauche} x2={MARGE.gauche + l} y1={yH(s.v)} y2={yH(s.v)} stroke={C.chaud} strokeWidth={1} strokeDasharray="4,3" opacity={0.8} />
-            ))}
-            </G>
-            {graduations(hMin, hMax, 4).map((v) =>
-              texte({ key: v, x: MARGE.gauche - 6, y: yH(v) + 3.5, textAnchor: 'end', children: `${v}%` }),
-            )}
-            <Path d={traceH} stroke="url(#couleurH)" strokeWidth={2} fill="none" strokeLinejoin="round" strokeLinecap="round" />
-            {seuilsH.map((s) => etiquette(`h${s.v}`, MARGE.gauche + 4, yH(s.v) - 3, s.nom))}
-            {survol === null && pointFinal(x(fin), yH(dernier.humidite), 4, couleurHumidite(dernier.humidite))}
+            {entete(Y_H - 24, 'Humidité', dernier.humidite.toFixed(0), '%')}
+            {seuilsH.map((s) => seuil(`h${s.v}`, yH(s.v), C.chaud, s.nom))}
+            <Path d={aireH} fill="url(#aireH)" mask="url(#masqueH)" />
+            <Path d={traceH} stroke="url(#couleurH)" strokeWidth={2.5} fill="none" strokeLinejoin="round" strokeLinecap="round" />
+            {base(Y_H + H_H, false)}
+            {repere(yH(q.humidite), Y_H, Y_H + H_H, couleurHumidite(q.humidite), q.humidite.toFixed(0), '%')}
 
             {/* ===== Équipements ===== */}
-            {texte({ x: MARGE.gauche, y: Y_E - 8, fontSize: 11, fontFamily: POLICES.texteGras, fill: C.texte, children: 'Équipements' })}
-            {EQUIPEMENTS.map(({ cle, court, couleur }, b) => {
-              const yb = Y_E + b * (H_BANDE + ECART_BANDE);
+            {texte({ x: MARGE.gauche, y: Y_E - 14, fontFamily: POLICES.chiffre, letterSpacing: 1, children: 'ÉQUIPEMENTS' })}
+            {EQUIPEMENTS.map(({ cle, nom, couleur }, b) => {
+              const yb = Y_E + b * H_LIGNE_E;
               return (
                 <G key={cle}>
-                  {texte({ x: MARGE.gauche - 6, y: yb + 10, textAnchor: 'end', fontSize: 9, children: court })}
-                  <Rect x={MARGE.gauche} y={yb} width={l} height={H_BANDE} rx={4} fill={C.grille} />
+                  {texte({ x: MARGE.gauche, y: yb + 9, fontSize: 11, fill: C.texte, children: nom })}
+                  <Rect x={MARGE.gauche} y={yb + 13} width={l} height={H_BANDE} rx={H_BANDE / 2} fill={C.piste} />
                   {plages(points, cle).map(([a, b]) => (
-                    <Rect key={a} x={x(a)} y={yb} width={x(b) - x(a)} height={H_BANDE} rx={4} fill={couleur} />
+                    <Rect key={a} x={x(a)} y={yb + 13} width={Math.max(H_BANDE, x(b) - x(a))} height={H_BANDE} rx={H_BANDE / 2} fill={couleur} />
                   ))}
                 </G>
               );
             })}
-
-            {/* Repère du moment touché, sur les trois graphiques */}
-            {p && (
-              <G>
-                <Line x1={x(p.t)} x2={x(p.t)} y1={Y_T} y2={H_TOTAL - 4} stroke={C.texte} strokeWidth={1} strokeDasharray="3,3" />
-                <Circle cx={x(p.t)} cy={yT(p.temperature)} r={5} fill={couleurTemperature(p.temperature)} stroke="#FFFFFF" strokeWidth={2} />
-                <Circle cx={x(p.t)} cy={yH(p.humidite)} r={4.5} fill={couleurHumidite(p.humidite)} stroke="#FFFFFF" strokeWidth={2} />
-              </G>
-            )}
+            {p && <Line x1={xq} x2={xq} y1={Y_E - 6} y2={H_TOTAL} stroke={C.discret} strokeWidth={1} strokeDasharray="3,3" opacity={0.55} />}
           </Svg>
         )}
 
+        {/* Détail du moment touché : heure et état des équipements, à côté du repère */}
         {p && (
-          <View pointerEvents="none" style={[styles.bulle, x(p.t) > largeur / 2 ? { right: largeur - x(p.t) + 10 } : { left: x(p.t) + 10 }]}>
+          <View pointerEvents="none" style={[styles.bulle, xq > largeur / 2 ? { right: largeur - xq + 10 } : { left: xq + 10 }]}>
             <Text style={styles.bulleTitre}>{heure(p.t)}</Text>
-            <View style={styles.bulleLigne}>
-              <View style={[styles.pastille, { backgroundColor: couleurTemperature(p.temperature) }]} />
-              <Text style={styles.bulleValeur}>{p.temperature.toFixed(1)} °C</Text>
-            </View>
-            <View style={styles.bulleLigne}>
-              <View style={[styles.pastille, { backgroundColor: couleurHumidite(p.humidite) }]} />
-              <Text style={styles.bulleValeur}>{p.humidite.toFixed(1)} %</Text>
-            </View>
             {EQUIPEMENTS.map((e) => (
               <View key={e.cle} style={styles.bulleLigne}>
                 <View style={[styles.pastille, p[e.cle] ? { backgroundColor: e.couleur } : styles.pastilleVide]} />
@@ -579,10 +568,6 @@ export function GraphiqueTemperature({ points: tous }: { points: Point[] }) {
             </Text>
           </View>
         ))}
-        <View style={styles.legendeItem}>
-          <View style={[styles.pastille, styles.pastilleVide]} />
-          <Text style={styles.legendeTexte}>Repère : ● mise en marche, ○ arrêt</Text>
-        </View>
       </View>
 
       {/* Journal des derniers changements */}
@@ -618,7 +603,7 @@ const styles = StyleSheet.create({
   racine: { gap: 12 },
   vide: { fontSize: 13, fontFamily: POLICES.texte, color: C.discret, paddingVertical: 24, textAlign: 'center' },
   periodes: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  puce: { paddingHorizontal: 12, minHeight: 32, justifyContent: 'center', borderRadius: RAYON.m, borderWidth: 1, borderColor: C.trait },
+  puce: { paddingHorizontal: 14, minHeight: 32, justifyContent: 'center', borderRadius: 999, borderWidth: 1, borderColor: C.trait },
   puceActive: { backgroundColor: C.texte, borderColor: C.texte },
   puceTexte: { fontSize: 13, fontFamily: POLICES.texteGras, color: C.texte },
   puceTexteActive: { color: '#FFFFFF' },
@@ -633,18 +618,16 @@ const styles = StyleSheet.create({
   pastilleVide: { borderWidth: 1.5, borderColor: C.discret, backgroundColor: '#FFFFFF' },
   bulle: {
     position: 'absolute',
-    top: Y_T + 24,
+    top: Y_E - 6,
     backgroundColor: '#FFFFFF',
-    borderRadius: RAYON.m,
-    borderWidth: 1,
-    borderColor: C.trait,
-    paddingHorizontal: 10,
+    borderRadius: 14,
+    paddingHorizontal: 12,
     paddingVertical: 8,
-    gap: 3,
+    gap: 4,
     shadowColor: '#000000',
-    shadowOpacity: 0.14,
-    shadowRadius: 8,
-    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.1,
+    shadowRadius: 12,
+    shadowOffset: { width: 0, height: 4 },
     elevation: 4,
   },
   bulleTitre: { fontSize: 11, fontFamily: POLICES.chiffre, color: C.discret, marginBottom: 2 },
