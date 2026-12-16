@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { Logo } from './Logo';
 import { COULEURS, ESPACE, POLICES, RAYON, TYPO } from './theme';
 import type { Identifiants } from './types';
 
@@ -25,7 +26,9 @@ export function EcranConnexion({ erreur, onValider }: Props) {
     <SafeAreaView style={styles.ecran}>
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.centre}>
         <View style={styles.panneau}>
-          <Text style={TYPO.etiquette}>Confort de la pièce</Text>
+          <View style={styles.marque}>
+            <Logo taille={36} />
+          </View>
           <Text style={TYPO.titre} accessibilityRole="header">
             Connexion au broker
           </Text>
@@ -98,6 +101,7 @@ const styles = StyleSheet.create({
     maxWidth: 420,
     alignSelf: 'center',
   },
+  marque: { marginBottom: ESPACE.s },
   champ: { gap: ESPACE.xs },
   saisie: {
     minHeight: 44,
