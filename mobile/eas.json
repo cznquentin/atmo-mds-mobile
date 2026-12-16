@@ -1,0 +1,18 @@
+{
+  "cli": {
+    "version": ">= 16.0.0",
+    "appVersionSource": "remote"
+  },
+  "build": {
+    "preview": {
+      "distribution": "internal",
+      "android": {
+        "buildType": "apk"
+      },
+      "env": {
+        "EXPO_PUBLIC_MQTT_URL": "wss://mqtt.raphael-lhommeau.fr:8084/mqtt",
+        "EXPO_PUBLIC_API_URL": "https://mqtt.raphael-lhommeau.fr:8443/"
+      }
+    }
+  }
+}
