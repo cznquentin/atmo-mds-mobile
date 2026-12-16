@@ -1,4 +1,3 @@
-import { IBMPlexMono_500Medium, IBMPlexMono_600SemiBold } from '@expo-google-fonts/ibm-plex-mono';
 import {
   IBMPlexSans_400Regular,
   IBMPlexSans_500Medium,
@@ -77,8 +76,6 @@ export default function App() {
     IBMPlexSans_400Regular,
     IBMPlexSans_500Medium,
     IBMPlexSans_600SemiBold,
-    IBMPlexMono_500Medium,
-    IBMPlexMono_600SemiBold,
   });
 
   if (!policesChargees && !erreurPolices) return null;
