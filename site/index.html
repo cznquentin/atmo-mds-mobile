@@ -1,0 +1,337 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Atmo — le confort de votre pièce</title>
+  <meta name="description" content="Atmo mesure la température et l'humidité de votre pièce et pilote fenêtre, VMC et chauffage depuis votre téléphone.">
+  <meta name="theme-color" content="#15171A">
+  <link rel="icon" href="favicon.png">
+  <link rel="apple-touch-icon" href="icon.png">
+  <meta property="og:title" content="Atmo — le confort de votre pièce">
+  <meta property="og:description" content="Température, humidité, fenêtre, VMC et chauffage : tout votre confort dans une app.">
+  <meta property="og:image" content="icon.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+  <style>
+    /* Couleurs reprises de l'app (mobile/src/theme.ts) */
+    :root {
+      --fond: #15171A;
+      --fond-carte: #232529;
+      --texte: #F4F5F7;
+      --discret: #A3A9B3;
+      --trait: rgba(255, 255, 255, 0.12);
+      --accent: #D9502A;
+      --chauffage: #F26B2A;
+      --fenetre: #2F80ED;
+      --vmc: #12A66B;
+      --encre: #15171A;
+      --surface: #F4F5F7;
+      --app-discret: #6B7280;
+      --estompe: #A3A9B3;
+    }
+    * { box-sizing: border-box; margin: 0; }
+    html { -webkit-text-size-adjust: 100%; }
+    body {
+      min-height: 100vh;
+      background: var(--fond);
+      color: var(--texte);
+      font-family: 'IBM Plex Sans', system-ui, sans-serif;
+      -webkit-font-smoothing: antialiased;
+      overflow-x: hidden;
+      /* Le contenu prend la place libre : le pied de page reste en bas de la fenêtre */
+      display: flex;
+      flex-direction: column;
+    }
+    main { flex: 1; }
+    a { color: inherit; }
+
+    /* ---------- Héros ---------- */
+    .heros {
+      position: relative;
+      max-width: 1280px;
+      margin: 0 auto;
+      padding: 96px 32px 72px;
+      display: grid;
+      grid-template-columns: 1.5fr 1fr;
+      align-items: center;
+      gap: 48px;
+    }
+    /* Halo orange discret derrière le téléphone, la couleur du radiateur */
+    .heros::after {
+      content: '';
+      position: absolute;
+      right: 4%;
+      top: 18%;
+      width: 460px;
+      height: 460px;
+      background: radial-gradient(circle, rgba(242, 107, 42, 0.22), transparent 65%);
+      pointer-events: none;
+      z-index: 0;
+    }
+    .texte { position: relative; z-index: 1; }
+    .icone-app {
+      width: 88px;
+      height: 88px;
+      border-radius: 22px;
+      display: block;
+      box-shadow: 0 0 0 1px var(--trait), 0 12px 32px rgba(0, 0, 0, 0.45);
+      margin-bottom: 28px;
+    }
+    h1 {
+      font-size: clamp(40px, 4.4vw, 56px);
+      line-height: 1.08;
+      font-weight: 600;
+      letter-spacing: -0.03em;
+    }
+    /* Deux lignes sur grand écran : « Le confort de votre pièce, » puis « sans y penser » */
+    h1 em { font-style: normal; color: var(--chauffage); display: block; }
+    .accroche {
+      margin-top: 20px;
+      font-size: clamp(16px, 1.45vw, 18px);
+      line-height: 1.5;
+      color: #D6D9DE;
+    }
+
+    /* Bouton de téléchargement, dans l'esprit des badges des stores (sans leur marque) */
+    .actions { margin-top: 36px; display: flex; flex-direction: column; align-items: flex-start; gap: 20px; }
+    .bouton {
+      display: inline-flex;
+      align-items: center;
+      gap: 12px;
+      padding: 10px 20px 10px 14px;
+      background: #000;
+      border: 1.5px solid rgba(255, 255, 255, 0.85);
+      border-radius: 12px;
+      text-decoration: none;
+      transition: transform 0.15s ease, background 0.15s ease;
+    }
+    .bouton:hover { background: #111; transform: translateY(-1px); }
+    .bouton:focus-visible { outline: 3px solid var(--chauffage); outline-offset: 3px; }
+    .bouton svg { width: 30px; height: 30px; flex: none; }
+    .bouton small { display: block; font-size: 11px; font-weight: 500; letter-spacing: 0.02em; }
+    .bouton strong { display: block; font-size: 21px; font-weight: 600; line-height: 1.1; letter-spacing: -0.01em; }
+
+    .qr {
+      display: inline-flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+      padding: 14px 14px 12px;
+      background: var(--fond-carte);
+      border: 1px solid var(--trait);
+      border-radius: 18px;
+    }
+    .qr-code {
+      width: 132px;
+      height: 132px;
+      padding: 8px;
+      background: #fff;
+      border-radius: 12px;
+    }
+    .qr-code img, .qr-code canvas { width: 100% !important; height: 100% !important; display: block; }
+    .qr span { font-size: 14px; font-weight: 500; }
+
+    /* ---------- Téléphone ---------- */
+    .scene { position: relative; z-index: 1; display: flex; justify-content: center; perspective: 1600px; }
+    .telephone {
+      width: 340px;
+      aspect-ratio: 300 / 620;
+      padding: 11px;
+      border-radius: 50px;
+      background: linear-gradient(145deg, #8b8f96, #3a3d42 40%, #1d1f22 60%, #6e7279);
+      box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.15), 30px 40px 80px rgba(0, 0, 0, 0.6);
+      transform: rotateY(-18deg) rotateX(6deg) rotateZ(4deg);
+      transition: transform 0.6s ease;
+    }
+    .scene:hover .telephone { transform: rotateY(-10deg) rotateX(4deg) rotateZ(2deg); }
+    .ecran {
+      position: relative;
+      height: 100%;
+      border-radius: 40px;
+      overflow: hidden;
+      background: #fff;
+      color: var(--encre);
+      font-size: 12px;
+    }
+    .ilot {
+      position: absolute;
+      top: 10px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 84px;
+      height: 24px;
+      border-radius: 14px;
+      background: #000;
+    }
+    .statut { display: flex; justify-content: space-between; padding: 14px 24px 0; font-size: 12px; font-weight: 600; }
+    .app { padding: 18px 14px 0; display: flex; flex-direction: column; gap: 12px; }
+    .app-entete { display: flex; align-items: center; gap: 9px; }
+    .app-entete svg { width: 30px; height: 30px; }
+    .app-entete b { display: block; font-size: 14px; }
+    .app-entete span { color: var(--app-discret); font-size: 10px; }
+    .cartes { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .carte { background: var(--surface); border-radius: 14px; padding: 10px; }
+    .pastille { width: 26px; height: 26px; border-radius: 8px; display: grid; place-items: center; margin-bottom: 8px; }
+    .pastille svg { width: 15px; height: 15px; }
+    .carte .lib { color: var(--app-discret); font-size: 10px; font-weight: 500; }
+    .carte .val { font-size: 20px; font-weight: 600; letter-spacing: -0.03em; }
+    .carte .val i { font-style: normal; color: var(--estompe); }
+    .puce { display: inline-flex; align-items: center; gap: 4px; margin-top: 6px; padding: 2px 7px; border-radius: 99px; font-size: 9px; font-weight: 600; }
+    .puce::before { content: ''; width: 5px; height: 5px; border-radius: 50%; background: currentColor; }
+    .vue { background: var(--surface); border-radius: 14px; padding: 4px; }
+    .vue img { display: block; width: 100%; height: auto; }
+    .barre {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      padding: 12px 12px 22px;
+      background: #fff;
+      border-radius: 20px 20px 0 0;
+      box-shadow: 0 -6px 20px rgba(0, 0, 0, 0.08);
+    }
+    .barre-haut { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+    .barre-haut b { font-size: 12px; }
+    .segments { display: flex; background: var(--surface); border-radius: 99px; padding: 3px; font-size: 10px; font-weight: 600; }
+    .segments span { padding: 4px 10px; border-radius: 99px; color: var(--app-discret); }
+    .segments .choisi { background: var(--encre); color: #fff; }
+    .tuiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+    .tuile { background: var(--surface); border-radius: 14px; padding: 8px 4px; text-align: center; font-size: 10px; font-weight: 600; }
+    .tuile .rond { width: 28px; height: 28px; border-radius: 50%; background: #fff; display: grid; place-items: center; margin: 0 auto 5px; }
+    .tuile .rond svg { width: 15px; height: 15px; }
+    .tuile small { display: block; color: var(--app-discret); font-weight: 500; font-size: 9px; }
+    .tuile.active { background: #FDEBE2; }
+    .tuile.active .rond { background: var(--chauffage); }
+    .tuile.active small { color: var(--chauffage); }
+    .indicateur { position: absolute; bottom: 7px; left: 50%; transform: translateX(-50%); width: 96px; height: 4px; border-radius: 2px; background: var(--encre); }
+
+    footer {
+      border-top: 1px solid var(--trait);
+      padding: 24px 32px;
+      text-align: center;
+      color: var(--discret);
+      font-size: 13px;
+    }
+
+    /* ---------- Téléphone et petits écrans ---------- */
+    @media (max-width: 860px) {
+      .heros { grid-template-columns: 1fr; padding: 56px 16px 48px; gap: 56px; text-align: left; }
+      .heros::after { right: -20%; top: auto; bottom: 0; }
+      .telephone { width: 290px; transform: rotateY(-12deg) rotateX(4deg) rotateZ(3deg); }
+      .qr { display: none; } /* sur le téléphone, on touche le bouton : pas de QR code à scanner */
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .telephone, .bouton { transition: none; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <section class="heros">
+      <div class="texte">
+        <!-- Même tracé que l'icône de l'app (mobile/src/Logo.tsx) -->
+        <svg class="icone-app" viewBox="0 0 64 64" role="img" aria-label="Logo Atmo">
+          <rect width="64" height="64" rx="16" fill="#26292E"/>
+          <path d="M20.69 45.31 A16 16 0 1 1 43.31 45.31" stroke="#fff" stroke-opacity=".25" stroke-width="5" stroke-linecap="round" fill="none"/>
+          <path d="M20.69 45.31 A16 16 0 0 1 40 20.14" stroke="#D9502A" stroke-width="5" stroke-linecap="round" fill="none"/>
+          <path d="M23.5 35 q4.25 -4.5 8.5 0 t8.5 0" stroke="#fff" stroke-width="3.5" stroke-linecap="round" fill="none"/>
+        </svg>
+        <h1>Le confort de votre pièce, <em>sans y penser</em></h1>
+        <p class="accroche">
+          Atmo mesure la température et l'humidité, puis ouvre la fenêtre, lance la VMC ou allume le chauffage
+          au bon moment. Vous gardez la main depuis votre téléphone.
+        </p>
+
+        <div class="actions">
+          <a class="bouton" id="telecharger" href="#" download>
+            <svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 3v12m0 0l-5-5m5 5l5-5"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/>
+            </svg>
+            <span><small>Télécharger pour</small><strong>Android</strong></span>
+          </a>
+          <div class="qr">
+            <div class="qr-code" id="qr" role="img" aria-label="QR code vers le téléchargement de l'application"></div>
+            <span>Scanner pour télécharger</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Aperçu de l'app, dessiné en HTML pour rester net à toutes les tailles -->
+      <div class="scene" aria-hidden="true">
+        <div class="telephone">
+          <div class="ecran">
+            <div class="ilot"></div>
+            <div class="statut"><span>9:41</span><span>●●● ▮</span></div>
+            <div class="app">
+              <div class="app-entete">
+                <svg viewBox="0 0 64 64"><rect width="64" height="64" rx="16" fill="#15171A"/><path d="M20.69 45.31 A16 16 0 1 1 43.31 45.31" stroke="#fff" stroke-opacity=".25" stroke-width="5" stroke-linecap="round" fill="none"/><path d="M20.69 45.31 A16 16 0 0 1 40 20.14" stroke="#D9502A" stroke-width="5" stroke-linecap="round" fill="none"/><path d="M23.5 35 q4.25 -4.5 8.5 0 t8.5 0" stroke="#fff" stroke-width="3.5" stroke-linecap="round" fill="none"/></svg>
+                <div><b>Bonjour !</b><span>Dernière mesure à 9:41:12</span></div>
+              </div>
+              <div class="cartes">
+                <div class="carte">
+                  <div class="pastille" style="background: var(--chauffage)">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"><path d="M14 14.76V4a2 2 0 0 0-4 0v10.76a4 4 0 1 0 4 0z"/></svg>
+                  </div>
+                  <div class="lib">Température</div>
+                  <div class="val">21<i>,4 °C</i></div>
+                  <span class="puce" style="color:#1E7D62;background:#E3F2EC">Confortable</span>
+                </div>
+                <div class="carte">
+                  <div class="pastille" style="background: var(--fenetre)">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linejoin="round"><path d="M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.5 6-11 6-11z"/></svg>
+                  </div>
+                  <div class="lib">Humidité</div>
+                  <div class="val">54<i>,2 %</i></div>
+                  <span class="puce" style="color:#1E7D62;background:#E3F2EC">Normale</span>
+                </div>
+              </div>
+              <!-- La pièce 3D, dessin exporté tel quel depuis l'app (mobile/src/PieceIsometrique.tsx) -->
+              <div class="vue"><img src="piece.svg" alt=""></div>
+            </div>
+            <div class="barre">
+              <div class="barre-haut">
+                <b>Commandes</b>
+                <div class="segments"><span class="choisi">Auto</span><span>Manuel</span></div>
+              </div>
+              <div class="tuiles">
+                <div class="tuile"><div class="rond"><svg viewBox="0 0 24 24" fill="none" stroke="#15171A" stroke-width="1.8" stroke-linecap="round"><path d="M3 3h18M5 3v16M19 3v16M5 19c2-3 3-9 3-16M19 19c-2-3-3-9-3-16"/></svg></div>Fenêtre<small>Fermée</small></div>
+                <div class="tuile"><div class="rond"><svg viewBox="0 0 24 24" fill="none" stroke="#15171A" stroke-width="1.8" stroke-linejoin="round"><circle cx="12" cy="12" r="2"/><path d="M12 10c0-4 1-7 4-7s2 5-2 7M14 12c4 0 7 1 7 4s-5 2-7-2M12 14c0 4-1 7-4 7s-2-5 2-7M10 12c-4 0-7-1-7-4s5-2 7 2"/></svg></div>VMC<small>Coupée</small></div>
+                <div class="tuile active"><div class="rond"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round"><path d="M18 8c1 .1 1.6.3 2.1.8.9.9.9 2.3.9 5.2s0 4.3-.9 5.2c-.9.8-2.3.8-5.1.8H9c-2.8 0-4.2 0-5.1-.8C3 18.3 3 16.9 3 14s0-4.3.9-5.2C4.4 8.3 5 8.1 6 8M8 12v4M12 12v4M16 12v4M9.5 8c1.7-3-1.7-3 0-6M14.5 8c1.7-3-1.7-3 0-6"/></svg></div>Chauffage<small>Allumé</small></div>
+              </div>
+              <div class="indicateur"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <footer>Atmo · projet MBA Développeur Full-Stack · Mobile &amp; IoT</footer>
+
+  <!-- QR code dessiné dans la page à partir de l'adresse de l'APK -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  <script>
+    // Adresse de l'APK : la dernière version publiée dans les Releases GitHub du dépôt,
+    // sous le nom atmo.apk (voir README.md). Un seul endroit à changer.
+    const APK = 'https://github.com/cznquentin/atmo-mds-mobile/releases/latest/download/atmo.apk';
+
+    document.getElementById('telecharger').href = APK;
+    try {
+      new QRCode(document.getElementById('qr'), {
+        text: APK,
+        width: 232,
+        height: 232,
+        colorDark: '#15171A',
+        colorLight: '#FFFFFF',
+        correctLevel: QRCode.CorrectLevel.M,
+      });
+    } catch (e) {
+      // Bibliothèque indisponible (hors ligne) : on garde le bouton, sans QR code.
+      document.querySelector('.qr').style.display = 'none';
+    }
+  </script>
+</body>
+</html>
