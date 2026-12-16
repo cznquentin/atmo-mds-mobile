@@ -180,18 +180,8 @@
     .carte .val i { font-style: normal; color: var(--estompe); }
     .puce { display: inline-flex; align-items: center; gap: 4px; margin-top: 6px; padding: 2px 7px; border-radius: 99px; font-size: 9px; font-weight: 600; }
     .puce::before { content: ''; width: 5px; height: 5px; border-radius: 50%; background: currentColor; }
-    .conseil {
-      border-radius: 16px;
-      padding: 12px;
-      background: linear-gradient(135deg, #2F80ED, #5AA2F5);
-      color: #fff;
-    }
-    .conseil b { display: block; font-size: 13px; font-weight: 500; line-height: 1.35; margin: 8px 0 4px; }
-    .conseil span { font-size: 10px; opacity: 0.8; }
-    .conseil .rond { width: 26px; height: 26px; border-radius: 50%; background: rgba(255, 255, 255, 0.22); display: grid; place-items: center; }
-    .courbe { background: var(--surface); border-radius: 14px; padding: 10px 10px 4px; }
-    .courbe .lib { display: flex; justify-content: space-between; align-items: baseline; color: var(--app-discret); font-size: 10px; font-weight: 500; }
-    .courbe .lib b { color: var(--encre); font-size: 15px; }
+    .vue { background: var(--surface); border-radius: 14px; padding: 4px; }
+    .vue img { display: block; width: 100%; height: auto; }
     .barre {
       position: absolute;
       left: 0;
@@ -297,23 +287,8 @@
                   <span class="puce" style="color:#1E7D62;background:#E3F2EC">Normale</span>
                 </div>
               </div>
-              <div class="conseil">
-                <div class="rond">
-                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.5.4.5 1 .5 1.6V16h6v-.5c0-.6 0-1.2.5-1.6A6 6 0 0 0 12 3z"/></svg>
-                </div>
-                <b>Tout va bien : la pièce est confortable.</b>
-                <span>Conseil Atmo</span>
-              </div>
-              <div class="courbe">
-                <div class="lib">Température <b>21,4 °C</b></div>
-                <svg viewBox="0 0 240 70" width="100%" height="64">
-                  <defs><linearGradient id="aire" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1E7D62" stop-opacity=".28"/><stop offset="1" stop-color="#1E7D62" stop-opacity="0"/></linearGradient></defs>
-                  <path d="M0 44 C30 40 40 58 70 54 S110 30 140 34 S190 18 240 22 V70 H0 Z" fill="url(#aire)"/>
-                  <path d="M0 44 C30 40 40 58 70 54 S110 30 140 34 S190 18 240 22" stroke="#1E7D62" stroke-width="2.5" fill="none" stroke-linecap="round"/>
-                  <line x1="140" y1="6" x2="140" y2="70" stroke="#6B7280" stroke-dasharray="3 3" opacity=".5"/>
-                  <circle cx="140" cy="34" r="4.5" fill="#1E7D62" stroke="#fff" stroke-width="2"/>
-                </svg>
-              </div>
+              <!-- La pièce 3D, dessin exporté tel quel depuis l'app (mobile/src/PieceIsometrique.tsx) -->
+              <div class="vue"><img src="piece.svg" alt=""></div>
             </div>
             <div class="barre">
               <div class="barre-haut">
