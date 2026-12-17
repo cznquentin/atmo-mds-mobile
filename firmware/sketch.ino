@@ -53,7 +53,7 @@ const float TEMP_COUPER_CHAUFFAGE = 19.0; // °C : au-dessus, on coupe
 
 // ---------- Cadence ----------
 const unsigned long PERIODE_LECTURE_MS = 2000;   // le DHT22 ne lit pas plus vite que ~0,5 Hz
-const unsigned long PERIODE_PUBLI_MS   = 2500;  // publication des mesures
+const unsigned long PERIODE_PUBLI_MS   = 1000;  // publication des mesures
 const unsigned long PERIODE_WIFI_MS    = 10000;
 const unsigned long PERIODE_MQTT_MS    = 5000;
 const int NB_ECHANTILLONS = 5;                   // moyenne glissante (lissage)
