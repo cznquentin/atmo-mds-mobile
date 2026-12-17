@@ -57,6 +57,8 @@ const unsigned long PERIODE_PUBLI_MS   = 2500;  // publication des mesures
 const unsigned long PERIODE_WIFI_MS    = 10000;
 const unsigned long PERIODE_MQTT_MS    = 5000;
 const int NB_ECHANTILLONS = 5;                   // moyenne glissante (lissage)
+const float SEUIL_SAUT_TEMP = 3.0;               // °C : au-delà, on vide le tampon de lissage
+const float SEUIL_SAUT_HUM  = 10.0;              // %  : idem pour l'humidité
 const unsigned int TAILLE_MAX_COMMANDE = 16;
 
 // ---------- Topics ----------
@@ -222,6 +224,12 @@ void lireCapteur() {
   if (isnan(t) || isnan(h)) {
     Serial.println("Lecture DHT22 invalide, ignorée");
     return;
+  }
+  // Grand saut (ex. valeur changée à la main dans le simulateur) : on repart de zéro
+  // au lieu de moyenner avec les anciennes valeurs, sinon la mesure met ~10 s à suivre.
+  if (nbEch > 0 && (fabs(t - tLissee) > SEUIL_SAUT_TEMP || fabs(h - hLissee) > SEUIL_SAUT_HUM)) {
+    nbEch = 0;
+    idxEch = 0;
   }
   bufT[idxEch] = t;
   bufH[idxEch] = h;
